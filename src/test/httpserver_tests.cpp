@@ -367,6 +367,22 @@ BOOST_AUTO_TEST_CASE(http_request_tests)
         BOOST_CHECK_EQUAL(req.Load(reader), HTTPRequest::State::NeedsBody);
     }
     {
+        HTTPRequest req;
+        LineReader reader("POST / HTTP/1.1\r\n"
+                          "Transfer-Encoding: gzip\r\n"
+                          "Content-Length: 8\r\n\r\n"
+                          "12345678", MAX_HEADERS_SIZE);
+        BOOST_CHECK_EQUAL(req.Load(reader), HTTPRequest::State::Complete); // TODO: Reject unsupported transfer codings
+    }
+    {
+        HTTPRequest req;
+        LineReader reader("POST / HTTP/1.1\r\n"
+                          "Transfer-Encoding: chunked\r\n"
+                          "Transfer-Encoding: gzip\r\n\r\n"
+                          "8\r\n12345678\r\n0\r\n\r\n", MAX_HEADERS_SIZE);
+        BOOST_CHECK_EQUAL(req.Load(reader), HTTPRequest::State::Complete); // TODO: Reject multiple transfer codings
+    }
+    {
         // Support "chunked" transfer. Chunk lengths are ascii-encoded hex integers, whitespace ignored
         HTTPRequest req;
         std::string_view ok_chunked = "GET / HTTP/1.0\n"
