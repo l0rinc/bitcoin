@@ -586,7 +586,7 @@ class HTTPBasicsTest (BitcoinTestFramework):
         ).encode("ascii")
         conn.send_raw(raw)
         response = conn.recv_raw().decode()
-        assert response.startswith("HTTP/1.1 200")  # TODO: Reject unsupported transfer codings
+        assert response.startswith("HTTP/1.1 400")
 
 
     def check_duplicate_content_length(self):

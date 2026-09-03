@@ -372,7 +372,7 @@ BOOST_AUTO_TEST_CASE(http_request_tests)
                           "Transfer-Encoding: gzip\r\n"
                           "Content-Length: 8\r\n\r\n"
                           "12345678", MAX_HEADERS_SIZE);
-        BOOST_CHECK_EQUAL(req.Load(reader), HTTPRequest::State::Complete); // TODO: Reject unsupported transfer codings
+        BOOST_CHECK_EXCEPTION(req.Load(reader), std::runtime_error, HasReason{"Unsupported Transfer-Encoding"});
     }
     {
         HTTPRequest req;
@@ -380,7 +380,7 @@ BOOST_AUTO_TEST_CASE(http_request_tests)
                           "Transfer-Encoding: chunked\r\n"
                           "Transfer-Encoding: gzip\r\n\r\n"
                           "8\r\n12345678\r\n0\r\n\r\n", MAX_HEADERS_SIZE);
-        BOOST_CHECK_EQUAL(req.Load(reader), HTTPRequest::State::Complete); // TODO: Reject multiple transfer codings
+        BOOST_CHECK_EXCEPTION(req.Load(reader), std::runtime_error, HasReason{"Unsupported Transfer-Encoding"});
     }
     {
         // Support "chunked" transfer. Chunk lengths are ascii-encoded hex integers, whitespace ignored
