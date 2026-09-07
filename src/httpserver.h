@@ -568,6 +568,9 @@ private:
      */
     std::string m_recv_buffer{};
 
+    //! Bytes already checked for a newline at the start of the receive buffer
+    size_t m_incomplete_line_size{0};
+
     //! Running total of bytes read from this client's socket.
     uint64_t m_total_bytes_received{0};
 

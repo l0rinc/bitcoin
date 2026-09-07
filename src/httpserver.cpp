@@ -1105,7 +1105,10 @@ std::unique_ptr<HTTPRequest> HTTPRemoteClient::TryReadRequest(const std::shared_
 std::unique_ptr<HTTPRequest> HTTPRemoteClient::TryReadRequestInternal()
 {
     try {
-        if (!m_recv_buffer.empty()) {
+        // While waiting for the end of a line, only check the newly received bytes
+        if (!m_recv_buffer.empty() &&
+            (m_incomplete_line_size == 0 || m_recv_buffer.size() > MAX_HEADERS_SIZE ||
+             m_recv_buffer.find('\n', m_incomplete_line_size) != std::string::npos)) {
             // Read data from the buffer into the current request
             LineReader reader(m_recv_buffer, MAX_HEADERS_SIZE);
             try {
@@ -1144,6 +1147,8 @@ std::unique_ptr<HTTPRequest> HTTPRemoteClient::TryReadRequestInternal()
         m_disconnect = true;
         return nullptr;
     }
+
+    m_incomplete_line_size = m_req->GetState() == HTTPRequest::State::Complete ? 0 : m_recv_buffer.size();
 
     // If the request is ready, hand it to a worker.
     if (m_req->GetState() == HTTPRequest::State::Complete) {
