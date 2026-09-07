@@ -508,11 +508,14 @@ BOOST_AUTO_TEST_CASE(http_request_state_tests)
 
         client->Receive("POST / HTTP/1.0\n"
                         "Host: 127.0.0.1\n"
-                        "Content-Length: 10\n\n"
-                        "I miss");
+                        "Content-Length: 10\n\n");
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         // Because of the Content-Length header we know the body is not complete
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsBody);
+
+        client->Receive("I miss");
+        BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
+        BOOST_CHECK(client->GetRecvBuffer().empty());
 
         // Finish sending first request and include second request in the same buffer
         client->Receive(" you"
@@ -635,13 +638,11 @@ BOOST_AUTO_TEST_CASE(http_request_state_tests)
 
         // Request is in the buffer
         client->Receive("POST / HTTP/1.0\n"
-                        "Host: 127.0.0.1\n");
+                        "Host: 127.0.0.1\n" + std::string(MAX_HEADERS_SIZE, 'x'));
         BOOST_CHECK(!client->GetRecvBuffer().empty());
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsHeaders);
-        client->Receive("Invalid header with no colon\n"
-                        "\n"
-                        "body is not read");
+        client->Receive("x");
         // Reading throws an error, sets state
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), Error);
@@ -732,11 +733,14 @@ BOOST_AUTO_TEST_CASE(http_request_state_tests)
         client->Receive("Expires:");
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsBody);
+        client->Receive(" never");
+        BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
 
         // Finish the trailer line
-        client->Receive("never\n");
+        client->Receive("\n");
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsBody);
+        BOOST_CHECK(client->GetRecvBuffer().empty());
 
         // Terminate
         client->Receive("\n");
