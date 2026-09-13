@@ -431,9 +431,13 @@ bool HTTPRequest::LoadBody(LineReader& reader)
 {
     // https://httpwg.org/specs/rfc9112.html#message.body
     const auto transfer_encoding_values{m_headers.FindAll("Transfer-Encoding")};
+    const auto content_length_values{m_headers.FindAll("Content-Length")};
     if (!transfer_encoding_values.empty() &&
         (transfer_encoding_values.size() != 1 || ToLower(transfer_encoding_values.front()) != "chunked")) {
         throw std::runtime_error("Unsupported Transfer-Encoding");
+    }
+    if (!transfer_encoding_values.empty() && !content_length_values.empty()) {
+        throw std::runtime_error("Both Transfer-Encoding and Content-Length present");
     }
     if (!transfer_encoding_values.empty()) {
         // Transfer-Encoding: https://datatracker.ietf.org/doc/html/rfc7230.html#section-3.3.1
@@ -508,7 +512,6 @@ bool HTTPRequest::LoadBody(LineReader& reader)
         return false;
     } else {
         // No Content-length or Transfer-Encoding header means no body, see libevent evhttp_get_body()
-        auto content_length_values{m_headers.FindAll("Content-Length")};
         if (content_length_values.empty()) return true;
 
         // Duplicate Content-Length headers are allowed only if they all have the same value

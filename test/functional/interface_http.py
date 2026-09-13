@@ -566,11 +566,8 @@ class HTTPBasicsTest (BitcoinTestFramework):
         ).encode("ascii") + chunk_body
         conn.send_raw(raw)
         response = conn.recv_raw().decode()
-        # TODO: Reject requests with both framing headers and close the connection.
-        assert "HTTP/1.1 200 OK" in response
-        count = self.node.getblockcount()
-        assert f'"result":{count}' in response
-        assert not conn.sock_closed()
+        assert response.startswith("HTTP/1.1 400")
+        assert conn.sock_closed()
 
 
     def check_unsupported_transfer_encoding(self):
