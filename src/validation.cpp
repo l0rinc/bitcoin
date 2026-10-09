@@ -2619,16 +2619,18 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             // Check that transaction is BIP68 final
             // BIP68 lock checks (as opposed to nLockTime checks) must
             // be in ConnectBlock because they require the UTXO set
-            prevheights.resize(input_count);
-            for (size_t j = 0; j < input_count; j++) {
-                const CTxIn& txin{tx.vin[j]};
-                prevheights[j] = view.AccessCoin(txin.prevout).nHeight;
-            }
+            if (tx.version >= 2 && check_sequence_locks) {
+                prevheights.resize(input_count);
+                for (size_t j = 0; j < input_count; j++) {
+                    const CTxIn& txin{tx.vin[j]};
+                    prevheights[j] = view.AccessCoin(txin.prevout).nHeight;
+                }
 
-            if (!SequenceLocks(tx, check_sequence_locks ? LOCKTIME_VERIFY_SEQUENCE : 0, prevheights, *pindex)) {
-                state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-nonfinal",
-                              "contains a non-BIP68-final transaction " + tx.GetHash().ToString());
-                break;
+                if (!SequenceLocks(tx, LOCKTIME_VERIFY_SEQUENCE, prevheights, *pindex)) {
+                    state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-nonfinal",
+                                  "contains a non-BIP68-final transaction " + tx.GetHash().ToString());
+                    break;
+                }
             }
         }
 
