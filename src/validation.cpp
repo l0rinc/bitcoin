@@ -2623,7 +2623,8 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
                 prevheights.resize(input_count);
                 for (size_t j = 0; j < input_count; j++) {
                     const CTxIn& txin{tx.vin[j]};
-                    prevheights[j] = view.AccessCoin(txin.prevout).nHeight;
+                    const bool relative_lock_disabled{(txin.nSequence & CTxIn::SEQUENCE_LOCKTIME_DISABLE_FLAG) != 0};
+                    if (!relative_lock_disabled) prevheights[j] = view.AccessCoin(txin.prevout).nHeight;
                 }
 
                 if (!SequenceLocks(tx, LOCKTIME_VERIFY_SEQUENCE, prevheights, *pindex)) {
