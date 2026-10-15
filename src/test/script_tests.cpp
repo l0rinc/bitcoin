@@ -1713,7 +1713,7 @@ BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
             if ((hashtype & SIGHASH_OUTPUT_MASK) == SIGHASH_SINGLE) {
                 auto output_key{std::span{utxos[txinpos].scriptPubKey}.subspan(2)};
                 bool valid{creator.Checker().CheckSchnorrSignature(signature, output_key, SigVersion::TAPROOT, reused_sed)};
-                BOOST_CHECK_MESSAGE(valid == (single_checks == 0), "SIGHASH_SINGLE input " << txinpos); // TODO: Reusing execution data must not invalidate another input's signature
+                BOOST_CHECK_MESSAGE(valid, "SIGHASH_SINGLE input " << txinpos);
                 ++single_checks;
             }
 
