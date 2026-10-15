@@ -1731,6 +1731,15 @@ BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
     }
 }
 
+BOOST_AUTO_TEST_CASE(tapscript_default_validation_budget)
+{
+    ScriptExecutionData execdata{/*annex_hash=*/std::nullopt, /*tapleaf_hash=*/uint256::ZERO};
+    std::vector<std::vector<uint8_t>> stack{{1}, {1}};
+    ScriptError err;
+    BOOST_CHECK(!EvalScript(stack, CScript{} << OP_CHECKSIG, SCRIPT_VERIFY_NONE, BaseSignatureChecker{}, SigVersion::TAPSCRIPT, execdata, &err));
+    BOOST_CHECK_EQUAL(err, SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT);
+}
+
 BOOST_AUTO_TEST_CASE(compute_tapbranch)
 {
     constexpr uint256 hash1{"8ad69ec7cf41c2a4001fd1f738bf1e505ce2277acdcaa63fe4765192497f47a7"};

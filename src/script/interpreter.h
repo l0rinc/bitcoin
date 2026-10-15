@@ -217,10 +217,8 @@ struct ScriptExecutionData
     //! Hash of the annex data, absent when there is no annex
     const std::optional<uint256> m_annex_hash;
 
-    //! Whether m_validation_weight_left is initialized.
-    bool m_validation_weight_left_init = false;
-    //! How much validation weight is left (decremented for every successful non-empty signature check).
-    int64_t m_validation_weight_left;
+    //! Remaining Tapscript validation weight, decremented before checking each non-empty signature.
+    int64_t m_validation_weight_left{0};
 
     explicit ScriptExecutionData(std::optional<uint256> annex_hash, std::optional<uint256> tapleaf_hash = std::nullopt)
         : m_tapleaf_hash{std::move(tapleaf_hash)}, m_annex_hash{std::move(annex_hash)} {}
