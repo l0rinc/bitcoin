@@ -1680,6 +1680,10 @@ BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
         BOOST_CHECK_EQUAL(HexStr(txdata.m_spent_scripts_single_hash), vec["intermediary"]["hashScriptPubkeys"].get_str());
         BOOST_CHECK_EQUAL(HexStr(txdata.m_sequences_single_hash), vec["intermediary"]["hashSequences"].get_str());
 
+        ScriptExecutionData reused_sed;
+        reused_sed.m_annex_init = true;
+        reused_sed.m_annex_present = false;
+        int single_checks{0};
         for (const auto& input : vec["inputSpending"].getValues()) {
             int txinpos = input["given"]["txinIndex"].getInt<int>();
             int hashtype = input["given"]["hashType"].getInt<int>();
@@ -1706,6 +1710,12 @@ BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
             std::vector<unsigned char> signature;
             BOOST_CHECK(creator.CreateSchnorrSig(provider, signature, pubkey, nullptr, &merkle_root, SigVersion::TAPROOT));
             BOOST_CHECK_EQUAL(HexStr(signature), input["expected"]["witness"][0].get_str());
+            if ((hashtype & SIGHASH_OUTPUT_MASK) == SIGHASH_SINGLE) {
+                auto output_key{std::span{utxos[txinpos].scriptPubKey}.subspan(2)};
+                bool valid{creator.Checker().CheckSchnorrSignature(signature, output_key, SigVersion::TAPROOT, reused_sed)};
+                BOOST_CHECK_MESSAGE(valid == (single_checks == 0), "SIGHASH_SINGLE input " << txinpos); // TODO: Reusing execution data must not invalidate another input's signature
+                ++single_checks;
+            }
 
             // We can't observe the tweak used inside the signing logic, so verify by recomputing it.
             BOOST_CHECK_EQUAL(HexStr(pubkey.ComputeTapTweakHash(merkle_root.IsNull() ? nullptr : &merkle_root)), input["intermediary"]["tweak"].get_str());
@@ -1721,6 +1731,7 @@ BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
             // To verify the sigmsg, hash the expected sigmsg, and compare it with the (expected) sighash.
             BOOST_CHECK_EQUAL(HexStr((HashWriter{HASHER_TAPSIGHASH} << std::span<const uint8_t>{ParseHex(input["intermediary"]["sigMsg"].get_str())}).GetSHA256()), input["intermediary"]["sigHash"].get_str());
         }
+        BOOST_CHECK_EQUAL(single_checks, 2);
     }
 }
 
