@@ -92,9 +92,7 @@ std::optional<uint256> MutableTransactionSignatureCreator::ComputeSchnorrSignatu
 
     if (sigversion == SigVersion::TAPSCRIPT && !leaf_hash) return std::nullopt; // BIP342 signing needs leaf hash.
     // Only support annex-less signing and scripts without OP_CODESEPARATOR
-    ScriptExecutionData execdata;
-    execdata.m_annex_init = true;
-    execdata.m_annex_present = false;
+    ScriptExecutionData execdata{/*annex_hash=*/std::nullopt};
     if (sigversion == SigVersion::TAPSCRIPT) {
         execdata.m_codeseparator_pos_init = true;
         execdata.m_codeseparator_pos = 0xFFFFFFFF;
