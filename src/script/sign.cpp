@@ -94,8 +94,6 @@ std::optional<uint256> MutableTransactionSignatureCreator::ComputeSchnorrSignatu
     // Only support annex-less signing and scripts without OP_CODESEPARATOR
     ScriptExecutionData execdata{/*annex_hash=*/std::nullopt};
     if (sigversion == SigVersion::TAPSCRIPT) {
-        execdata.m_codeseparator_pos_init = true;
-        execdata.m_codeseparator_pos = 0xFFFFFFFF;
         execdata.m_tapleaf_hash_init = true;
         execdata.m_tapleaf_hash = *leaf_hash;
     }
