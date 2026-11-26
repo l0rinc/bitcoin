@@ -274,7 +274,7 @@ class AssumeValidTest(BitcoinTestFramework):
         peer.send_header_for_blocks(fork[:MAX_HEADERS_RESULTS])
         peer.send_header_for_blocks(fork[MAX_HEADERS_RESULTS:])
         peer.sync_with_ping()
-        connect_block(assumevalid, assumed_block, scripts="disabled", relative_locks="enabled")  # TODO: skip relative lock checks on assumed-valid history
+        connect_block(assumevalid, assumed_block, scripts="disabled", relative_locks="disabled")
         connect_block(assumevalid, next_block)
 
 
