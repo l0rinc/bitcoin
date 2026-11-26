@@ -2,7 +2,7 @@
 # Copyright (c) 2014-present The Bitcoin Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test logic for skipping signature validation on old blocks.
+"""Test assumevalid behavior during block connection.
 
 Test logic for skipping signature validation on blocks which we've assumed
 valid (https://github.com/bitcoin/bitcoin/pull/9484)
@@ -33,6 +33,10 @@ Start a few nodes:
       block #1 that is not part of the assumevalid chain.
     - node5 starts with no -assumevalid parameter. Reindex to hit
       "assumevalid hash not in headers" and "below minimum chainwork".
+
+A separate fork contains valid spends with relative locks at the configured
+assumevalid block and immediately above it. The verification log shows
+which checks are enabled as nodes connect those blocks.
 """
 
 from test_framework.blocktools import (
