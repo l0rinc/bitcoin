@@ -2550,7 +2550,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     const bool fScriptChecks{!!script_check_reason};
 
     // Enforce BIP68 (sequence locks)
-    const bool check_sequence_locks{DeploymentActiveAt(*pindex, m_chainman, Consensus::DEPLOYMENT_CSV)};
+    const bool check_sequence_locks{fScriptChecks && DeploymentActiveAt(*pindex, m_chainman, Consensus::DEPLOYMENT_CSV)};
 
     // Get the script flags for this block
     script_verify_flags flags{GetBlockScriptFlags(*pindex, m_chainman)};
