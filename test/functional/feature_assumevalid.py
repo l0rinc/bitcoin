@@ -39,8 +39,12 @@ from test_framework.blocktools import (
     COINBASE_MATURITY,
     create_block,
     create_coinbase,
+    create_empty_fork,
+    create_tx_with_script,
 )
 from test_framework.messages import (
+    COIN,
+    MAX_HEADERS_RESULTS,
     CBlockHeader,
     COutPoint,
     CTransaction,
@@ -241,6 +245,37 @@ class AssumeValidTest(BitcoinTestFramework):
         ]):
             self.restart_node(5, extra_args=["-reindex-chainstate", f"-assumevalid={block102.hash_hex}", "-minimumchainwork=0xffff"])
             assert_equal(self.nodes[5].getblockcount(), 1)
+
+        self.test_sequence_locks()
+
+    def test_sequence_locks(self):
+        def connect_block(node, block, *, scripts="enabled", relative_locks="enabled"):
+            with node.assert_debug_log(expected_msgs=[f"script checks {scripts}, relative lock checks {relative_locks}"]):
+                assert_equal(node.submitblock(block.serialize().hex()), None)
+            assert_equal(node.getbestblockhash(), block.hash_hex)
+
+        self.log.info("Check relative lock verification with assumevalid disabled, at the assumed block, and above it.")
+        verifier, assumevalid = self.nodes[0], self.nodes[2]
+        prev = self.blocks[COINBASE_MATURITY]
+        fork = []
+        for height, coinbase_block in enumerate(self.blocks[1:3], start=COINBASE_MATURITY + 2):
+            # Spend each coinbase when it first satisfies both maturity and its relative lock
+            spend = create_tx_with_script(coinbase_block.vtx[0], 0, amount=49 * COIN, output_script=CScript([OP_TRUE]))
+            spend.vin[0].nSequence = COINBASE_MATURITY
+            prev = create_block(prev.hash_int, height=height, ntime=prev.nTime + 1, txlist=[spend])
+            prev.solve()
+            connect_block(verifier, prev)
+            fork.append(prev)
+
+        assumed_block, next_block = fork
+        fork += create_empty_fork(verifier, fork_length=2100)
+        self.restart_node(2, extra_args=[f"-assumevalid={assumed_block.hash_hex}"])
+        peer = assumevalid.add_p2p_connection(BaseNode())
+        peer.send_header_for_blocks(fork[:MAX_HEADERS_RESULTS])
+        peer.send_header_for_blocks(fork[MAX_HEADERS_RESULTS:])
+        peer.sync_with_ping()
+        connect_block(assumevalid, assumed_block, scripts="disabled", relative_locks="enabled")  # TODO: skip relative lock checks on assumed-valid history
+        connect_block(assumevalid, next_block)
 
 
 if __name__ == '__main__':
