@@ -2437,11 +2437,9 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             script_check_reason = "block too recent relative to best header";
         } else {
             // This block is a member of the assumed verified chain and an ancestor of the best header.
-            // Script verification is skipped when connecting blocks under the
-            //  assumevalid block. Assuming the assumevalid block is valid this
-            //  is safe because block merkle hashes are still computed and checked,
-            // Of course, if an assumed valid block is invalid due to false scriptSigs
-            //  this optimization would allow an invalid chain to be accepted.
+            // Block merkle roots still commit to the transactions being connected.
+            // Skipping script verification and relative lock-time checks relies on the configured assumevalid history being valid.
+            // The node can accept invalid assumevalid history if it violates only rules skipped here.
             // The equivalent time check discourages hash power from extorting the network via DOS attack
             //  into accepting an invalid block through telling users they must manually set assumevalid.
             //  Requiring a software change or burying the invalid block, regardless of the setting, makes
