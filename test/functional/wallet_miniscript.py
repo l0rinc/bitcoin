@@ -6,8 +6,9 @@
 
 from test_framework.descriptors import descsum_create
 from test_framework.psbt import PSBT, PSBT_IN_SHA256
+from test_framework.script import LOCKTIME_THRESHOLD
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 
 TPRVS = [
@@ -108,6 +109,16 @@ DESCS_PRIV = [
         "locktime": 30,
         "sigs_count": 1,
         "stack_size": 2,
+        "test_bumpfee": True,
+    },
+    # Signature with a time-based absolute timelock
+    {
+        "desc": f"wsh(and_v(v:after({LOCKTIME_THRESHOLD}),pk({TPRVS[0]}/*)))",
+        "sequence": None,
+        "locktime": LOCKTIME_THRESHOLD,
+        "sigs_count": 1,
+        "stack_size": 2,
+        "test_bumpfee": True,
     },
     # We have one key on each branch; Core signs both (can't finalize)
     {
@@ -247,7 +258,7 @@ class WalletMiniscriptTest(BitcoinTestFramework):
         assert_equal(utxo["solvable"], True)
 
     def signing_test(
-        self, desc, sequence, locktime, sigs_count, stack_size, sha256_preimages
+        self, desc, sequence, locktime, sigs_count, stack_size, sha256_preimages, *, test_bumpfee=False
     ):
         self.log.info(f"Importing private Miniscript descriptor '{desc}'")
         is_taproot = desc.startswith("tr(")
@@ -314,11 +325,13 @@ class WalletMiniscriptTest(BitcoinTestFramework):
                 self.funder.generatetoaddress(sequence, self.funder.getnewaddress())
             # If necessary, satisfy an absolute timelock
             height = self.funder.getblockcount()
-            if locktime is not None and height < locktime:
+            if locktime is not None and height < locktime < LOCKTIME_THRESHOLD:
                 self.funder.generatetoaddress(
                     locktime - height, self.funder.getnewaddress()
                 )
-            self.ms_sig_wallet.sendrawtransaction(res["hex"])
+            txid = self.ms_sig_wallet.sendrawtransaction(res["hex"])
+            if test_bumpfee:
+                assert_raises_rpc_error(-4, "Can't sign transaction.", self.ms_sig_wallet.bumpfee, txid, outputs=[{dest_addr: 0.008}])  # TODO: Preserve the sequence and locktime required for signing
 
     def run_test(self):
         self.log.info("Making a descriptor wallet")
@@ -370,6 +383,7 @@ class WalletMiniscriptTest(BitcoinTestFramework):
                 desc["sigs_count"],
                 desc["stack_size"],
                 desc.get("sha256_preimages"),
+                test_bumpfee=desc.get("test_bumpfee", False),
             )
 
         # Test we can sign for a max-size TapMiniscript. Recompute the maximum accepted size
