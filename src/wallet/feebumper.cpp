@@ -9,6 +9,7 @@
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
 #include <policy/policy.h>
+#include <script/script.h>
 #include <util/moneystr.h>
 #include <util/rbf.h>
 #include <util/translation.h>
@@ -212,6 +213,12 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
         if (!wallet.IsMine(txin.prevout)) {
             preset_txin.SetTxOut(coin.out);
         }
+        const bool has_relative_lock{tx->version >= 2 && !(txin.nSequence & CTxIn::SEQUENCE_LOCKTIME_DISABLE_FLAG)};
+        if (has_relative_lock) preset_txin.SetSequence(txin.nSequence);
+        // Preserve locktime when preset sequences disable anti-fee-sniping or when the original uses an active timestamp
+        if (has_relative_lock || (tx->nLockTime >= LOCKTIME_THRESHOLD && txin.nSequence != CTxIn::SEQUENCE_FINAL)) {
+            new_coin_control.m_locktime = tx->nLockTime;
+        }
         input_value += coin.out.nValue;
         spent_outputs.push_back(coin.out);
     }
@@ -311,7 +318,7 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
     // We cannot source new unconfirmed inputs(bip125 rule 2)
     new_coin_control.m_min_depth = 1;
     // Save the previous locktime as the minimum value for anti fee sniping
-    assert(!new_coin_control.m_locktime.has_value());
+    assert(!coin_control.m_locktime.has_value());
     new_coin_control.m_minimum_locktime = tx->nLockTime;
 
     auto res = CreateTransaction(wallet, recipients, /*change_pos=*/std::nullopt, new_coin_control, false);

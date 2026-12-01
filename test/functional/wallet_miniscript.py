@@ -8,7 +8,7 @@ from test_framework.descriptors import descsum_create
 from test_framework.psbt import PSBT, PSBT_IN_SHA256
 from test_framework.script import LOCKTIME_THRESHOLD
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal, assert_raises_rpc_error
+from test_framework.util import assert_equal
 
 
 TPRVS = [
@@ -331,7 +331,7 @@ class WalletMiniscriptTest(BitcoinTestFramework):
                 )
             txid = self.ms_sig_wallet.sendrawtransaction(res["hex"])
             if test_bumpfee:
-                assert_raises_rpc_error(-4, "Can't sign transaction.", self.ms_sig_wallet.bumpfee, txid, outputs=[{dest_addr: 0.008}])  # TODO: Preserve the sequence and locktime required for signing
+                assert self.ms_sig_wallet.bumpfee(txid, outputs=[{dest_addr: 0.008}])["txid"] in self.funder.getrawmempool()
 
     def run_test(self):
         self.log.info("Making a descriptor wallet")
