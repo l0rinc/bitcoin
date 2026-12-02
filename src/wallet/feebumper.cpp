@@ -207,6 +207,7 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
             errors.emplace_back(Untranslated(strprintf("%s:%u is already spent", txin.prevout.hash.GetHex(), txin.prevout.n)));
             return Result::MISC_ERROR;
         }
+        // Spend every original input so no two versions of this transaction can both confirm
         PreselectedInput& preset_txin = new_coin_control.Select(txin.prevout);
         if (!wallet.IsMine(txin.prevout)) {
             preset_txin.SetTxOut(coin.out);
@@ -305,16 +306,6 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
         new_coin_control.m_feerate = EstimateFeeRate(wallet, wtx, old_fee, new_coin_control);
     }
 
-    // Fill in required inputs we are double-spending(all of them)
-    // N.B.: bip125 doesn't require all the inputs in the replaced transaction to be
-    // used in the replacement transaction, but it's very important for wallets to make
-    // sure that happens. If not, it would be possible to bump a transaction A twice to
-    // A2 and A3 where A2 and A3 don't conflict (or alternatively bump A to A2 and A2
-    // to A3 where A and A3 don't conflict). If both later get confirmed then the sender
-    // has accidentally double paid.
-    for (const auto& inputs : tx->vin) {
-        new_coin_control.Select(COutPoint(inputs.prevout));
-    }
     new_coin_control.m_allow_other_inputs = true;
 
     // We cannot source new unconfirmed inputs(bip125 rule 2)
