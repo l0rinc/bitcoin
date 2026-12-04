@@ -4,10 +4,13 @@
 
 #include <chain.h>
 #include <chainparams.h>
+#include <coins.h>
 #include <consensus/consensus.h>
 #include <consensus/merkle.h>
 #include <consensus/params.h>
 #include <consensus/validation.h>
+#include <dbwrapper.h>
+#include <kernel/notifications_interface.h>
 #include <node/block_template_manager.h>
 #include <node/blockstorage.h>
 #include <node/miner.h>
@@ -24,6 +27,7 @@
 #include <txmempool.h>
 #include <uint256.h>
 #include <util/check.h>
+#include <util/fs.h>
 #include <validation.h>
 #include <validationinterface.h>
 
@@ -32,6 +36,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <thread>
 #include <utility>
@@ -169,6 +174,52 @@ void MinerTestingSetup::BuildChain(const uint256& root, int height, const unsign
     if (gen_fork) {
         blocks.push_back(GoodBlock(root));
         BuildChain(blocks.back()->GetHash(), height - 1, invalid_rate, branch_rate, max_size, blocks);
+    }
+}
+
+BOOST_FIXTURE_TEST_CASE(assumevalid_bip30_lookups, BasicTestingSetup)
+{
+    struct CountingCoinsView : CCoinsViewCache {
+        using CCoinsViewCache::CCoinsViewCache;
+        mutable uint32_t lookups{0};
+        bool HaveCoin(const COutPoint& outpoint) const override
+        {
+            ++lookups;
+            return CCoinsViewCache::HaveCoin(outpoint);
+        }
+    };
+    struct TestParams : CChainParams {
+        using CChainParams::consensus;
+    } params{*CChainParams::RegTest()};
+    params.consensus.BIP34Height = 2;
+
+    // Bury the first block by more than two weeks of regtest chainwork
+    const auto chain{CreateBlockChain(2020, params)};
+    const auto& block{*chain[0]}; // Below the BIP34 block
+    kernel::Notifications notifications;
+    ChainstateManager manager{m_interrupt,
+        {.chainparams = params, .datadir = m_args.GetDataDirNet(), .assumed_valid_block = chain.back()->GetHash(), .notifications = notifications},
+        {.chainparams = params, .blocks_dir = m_args.GetBlocksDirPath(), .notifications = notifications, .block_tree_db_params = {.path = "", .cache_bytes = 0, .memory_only = true}}};
+    Chainstate chainstate{/*mempool=*/nullptr, manager.m_blockman, manager};
+    LOCK(cs_main);
+    manager.m_blockman.AddToBlockIndex(params.GenesisBlock(), manager.m_best_header);
+    for (const auto& header : chain) manager.m_blockman.AddToBlockIndex(*header, manager.m_best_header);
+    auto* index{manager.m_blockman.LookupBlockIndex(block.GetHash())};
+    BOOST_REQUIRE_LT(index->nHeight, params.consensus.BIP34Height);
+
+    const std::pair<uint256, uint32_t> cases[]{
+        {uint256::ONE, 1},
+        {chain[params.consensus.BIP34Height - 1]->GetHash(), 1}, // TODO: the known BIP34 history has no overwrites to look up
+    };
+    for (const auto& [bip34_hash, expected_lookups] : cases) {
+        BOOST_TEST_INFO_SCOPE("BIP34 hash=" << bip34_hash);
+        params.consensus.BIP34Hash = bip34_hash;
+        CountingCoinsView view{&CoinsViewEmpty::Get()};
+        view.SetBestBlock(block.hashPrevBlock);
+        BlockValidationState state;
+        BOOST_REQUIRE(chainstate.ConnectBlock(block, state, index, view, /*fJustCheck=*/true));
+        BOOST_CHECK_EQUAL(view.lookups, expected_lookups);
+        BOOST_CHECK(view.HaveCoinInCache(COutPoint{block.vtx[0]->GetHash(), 0}));
     }
 }
 
