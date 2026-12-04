@@ -157,6 +157,7 @@ class AssumeValidTest(BitcoinTestFramework):
             f"Enabling script verification at block #1 ({block_1_hash}): assumevalid=0 (always verify).",
             check_block_1,
             check_weight_1,
+            "counted sigop cost: 4]",
         ]):
             p2p0.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[0].assert_debug_log(expected_msgs=[
@@ -175,6 +176,7 @@ class AssumeValidTest(BitcoinTestFramework):
         p2p1.send_header_for_blocks(self.blocks[2000:])
         with self.nodes[1].assert_debug_log(expected_msgs=[
             f"Disabling script verification at block #1 ({self.blocks[0].hash_hex}).",
+            "counted sigop cost: 4]",  # TODO: the count only bounds script work that assumevalid skips
         ], unexpected_msgs=[check_block_1, check_weight_1]):
             p2p1.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[1].assert_debug_log(expected_msgs=[
@@ -196,6 +198,7 @@ class AssumeValidTest(BitcoinTestFramework):
             f"Enabling script verification at block #1 ({block_1_hash}): block too recent relative to best header.",
             check_block_1,
             check_weight_1,
+            "counted sigop cost: 4]",
         ]):
             p2p2.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[2].assert_debug_log(expected_msgs=[
