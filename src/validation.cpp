@@ -2414,6 +2414,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         return true;
     }
 
+    const CBlockIndex* bip34_chain{pindex->pprev};
     const char* script_check_reason;
     if (m_chainman.AssumedValidBlock().IsNull()) {
         script_check_reason = "assumevalid=0 (always verify)";
@@ -2451,6 +2452,10 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             // The test against the minimum chain work prevents the skipping when denied access to any chain at
             //  least as good as the expected chain.
             script_check_reason = nullptr;
+            // The assumevalid block can identify the known BIP34 history before the parent reaches it
+            if (pindex->nHeight <= params.GetConsensus().BIP34Height && !params.GetConsensus().BIP34Hash.IsNull()) {
+                bip34_chain = &it->second;
+            }
         }
     }
 
@@ -2503,7 +2508,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
 
     // There is no potential to create a duplicate coinbase at block 209,921
     // because this is still before the BIP34 height and so explicit BIP30
-    // checking is still active.
+    // checking is still active outside the known BIP34 history.
 
     // The final case is block 176,684 which has an indicated height of
     // 490,897. Unfortunately, this issue was not discovered until about 2 weeks
@@ -2529,8 +2534,8 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     // post BIP34 before approximately height 486,000,000. After block
     // 1,983,702 testnet3 starts doing unnecessary BIP30 checking again.
     assert(pindex->pprev);
-    CBlockIndex* pindexBIP34height = pindex->pprev->GetAncestor(params.GetConsensus().BIP34Height);
-    //Only continue to enforce if we're below BIP34 activation height or the block hash at that height doesn't correspond.
+    const CBlockIndex* pindexBIP34height{bip34_chain->GetAncestor(params.GetConsensus().BIP34Height)};
+    // Keep checking other histories because undo cannot restore overwritten outputs
     fEnforceBIP30 = fEnforceBIP30 && (!pindexBIP34height || !(pindexBIP34height->GetBlockHash() == params.GetConsensus().BIP34Hash));
 
     // TODO: Remove BIP30 checking from block height 1,983,702 on, once we have a
