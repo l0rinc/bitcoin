@@ -2437,11 +2437,9 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             script_check_reason = "block too recent relative to best header";
         } else {
             // This block is a member of the assumed verified chain and an ancestor of the best header.
-            // Script verification is skipped when connecting blocks under the
-            //  assumevalid block. Assuming the assumevalid block is valid this
-            //  is safe because block merkle hashes are still computed and checked,
-            // Of course, if an assumed valid block is invalid due to false scriptSigs
-            //  this optimization would allow an invalid chain to be accepted.
+            // Block merkle roots still commit to the transactions being connected.
+            // Skipping script verification and relative lock-time checks relies on the configured assumevalid history being valid.
+            // The node can accept invalid assumevalid history if it violates only rules skipped here.
             // The equivalent time check discourages hash power from extorting the network via DOS attack
             //  into accepting an invalid block through telling users they must manually set assumevalid.
             //  Requiring a software change or burying the invalid block, regardless of the setting, makes
@@ -2547,11 +2545,10 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         }
     }
 
+    const bool fScriptChecks{!!script_check_reason};
+
     // Enforce BIP68 (sequence locks)
-    int nLockTimeFlags = 0;
-    if (DeploymentActiveAt(*pindex, m_chainman, Consensus::DEPLOYMENT_CSV)) {
-        nLockTimeFlags |= LOCKTIME_VERIFY_SEQUENCE;
-    }
+    const bool check_sequence_locks{fScriptChecks && DeploymentActiveAt(*pindex, m_chainman, Consensus::DEPLOYMENT_CSV)};
 
     // Get the script flags for this block
     script_verify_flags flags{GetBlockScriptFlags(*pindex, m_chainman)};
@@ -2563,7 +2560,6 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
              Ticks<SecondsDouble>(m_chainman.time_forks),
              Ticks<MillisecondsDouble>(m_chainman.time_forks) / m_chainman.num_blocks_total);
 
-    const bool fScriptChecks{!!script_check_reason};
     const kernel::ChainstateRole role{GetRole()};
     if (script_check_reason != m_last_script_check_reason_logged && role.validated && !role.historical) {
         if (fScriptChecks) {
@@ -2597,7 +2593,8 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         if (!state.IsValid()) break;
         const CTransaction &tx = *(block.vtx[i]);
 
-        nInputs += tx.vin.size();
+        const size_t input_count{tx.vin.size()};
+        nInputs += input_count;
 
         if (!tx.IsCoinBase())
         {
@@ -2620,15 +2617,19 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
             // Check that transaction is BIP68 final
             // BIP68 lock checks (as opposed to nLockTime checks) must
             // be in ConnectBlock because they require the UTXO set
-            prevheights.resize(tx.vin.size());
-            for (size_t j = 0; j < tx.vin.size(); j++) {
-                prevheights[j] = view.AccessCoin(tx.vin[j].prevout).nHeight;
-            }
+            if (tx.version >= 2 && check_sequence_locks) {
+                prevheights.resize(input_count);
+                for (size_t j = 0; j < input_count; j++) {
+                    const CTxIn& txin{tx.vin[j]};
+                    const bool relative_lock_disabled{(txin.nSequence & CTxIn::SEQUENCE_LOCKTIME_DISABLE_FLAG) != 0};
+                    if (!relative_lock_disabled) prevheights[j] = view.AccessCoin(txin.prevout).nHeight;
+                }
 
-            if (!SequenceLocks(tx, nLockTimeFlags, prevheights, *pindex)) {
-                state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-nonfinal",
-                              "contains a non-BIP68-final transaction " + tx.GetHash().ToString());
-                break;
+                if (!SequenceLocks(tx, LOCKTIME_VERIFY_SEQUENCE, prevheights, *pindex)) {
+                    state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-nonfinal",
+                                  "contains a non-BIP68-final transaction " + tx.GetHash().ToString());
+                    break;
+                }
             }
         }
 
@@ -2695,11 +2696,13 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     }
     const auto time_4{SteadyClock::now()};
     m_chainman.time_verify += time_4 - time_2;
-    LogDebug(BCLog::BENCH, "    - Verify %u txins: %.2fms (%.3fms/txin) [%.2fs (%.2fms/blk)]\n", nInputs - 1,
+    LogDebug(BCLog::BENCH, "    - Verify %u txins: %.2fms (%.3fms/txin) [%.2fs (%.2fms/blk)] [script checks %s, relative lock checks %s]\n", nInputs - 1,
              Ticks<MillisecondsDouble>(time_4 - time_2),
              nInputs <= 1 ? 0 : Ticks<MillisecondsDouble>(time_4 - time_2) / (nInputs - 1),
              Ticks<SecondsDouble>(m_chainman.time_verify),
-             Ticks<MillisecondsDouble>(m_chainman.time_verify) / m_chainman.num_blocks_total);
+             Ticks<MillisecondsDouble>(m_chainman.time_verify) / m_chainman.num_blocks_total,
+             fScriptChecks ? "enabled" : "disabled",
+             check_sequence_locks ? "enabled" : "disabled");
 
     if (fJustCheck) {
         return true;
