@@ -209,7 +209,7 @@ BOOST_FIXTURE_TEST_CASE(assumevalid_bip30_lookups, BasicTestingSetup)
 
     const std::pair<uint256, uint32_t> cases[]{
         {uint256::ONE, 1},
-        {chain[params.consensus.BIP34Height - 1]->GetHash(), 1}, // TODO: the known BIP34 history has no overwrites to look up
+        {chain[params.consensus.BIP34Height - 1]->GetHash(), 0},
     };
     for (const auto& [bip34_hash, expected_lookups] : cases) {
         BOOST_TEST_INFO_SCOPE("BIP34 hash=" << bip34_hash);
