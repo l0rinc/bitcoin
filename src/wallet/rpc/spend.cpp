@@ -1001,13 +1001,10 @@ static RPCMethod bumpfee_helper(std::string method_name)
                              "Must be at least " + incremental_fee + " higher than the current transaction fee rate.\n"
                              "WARNING: before version 0.21, fee_rate was in " + CURRENCY_UNIT + "/kvB. As of 0.21, fee_rate is in " + CURRENCY_ATOM + "/vB.\n"},
                     {"replaceable", RPCArg::Type::BOOL, RPCArg::Default{true},
-                             "Whether the new transaction should be\n"
-                             "marked bip-125 replaceable. If true, the sequence numbers in the transaction will\n"
-                             "be set to 0xfffffffd. If false, any input sequence numbers in the\n"
-                             "transaction will be set to 0xfffffffe\n"
-                             "so the new transaction will not be explicitly bip-125 replaceable (though it may\n"
-                             "still be replaceable in practice, for example if it has unconfirmed ancestors which\n"
-                             "are replaceable).\n"},
+                             "Whether inputs without relative timelocks should signal BIP125 replaceability.\n"
+                             "Their sequence numbers are set to 0xfffffffd if true, or 0xfffffffe if false.\n"
+                             "Inputs with relative timelocks keep their sequence numbers and still signal replaceability.\n"
+                             "The transaction may be replaceable even without signaling.\n"},
                     {"estimate_mode", RPCArg::Type::STR, RPCArg::Default{"unset"}, "The fee estimate mode, must be one of (case insensitive):\n"
                               + FeeModesDetail(std::string("economical mode is used if the transaction is replaceable;\notherwise, conservative mode is used"))},
                     {"outputs", RPCArg::Type::ARR, RPCArg::Default{UniValue::VARR}, "The outputs specified as key-value pairs.\n"

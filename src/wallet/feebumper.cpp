@@ -9,6 +9,7 @@
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
 #include <policy/policy.h>
+#include <script/script.h>
 #include <util/moneystr.h>
 #include <util/rbf.h>
 #include <util/translation.h>
@@ -207,9 +208,16 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
             errors.emplace_back(Untranslated(strprintf("%s:%u is already spent", txin.prevout.hash.GetHex(), txin.prevout.n)));
             return Result::MISC_ERROR;
         }
+        // Spend every original input so no two versions of this transaction can both confirm
         PreselectedInput& preset_txin = new_coin_control.Select(txin.prevout);
         if (!wallet.IsMine(txin.prevout)) {
             preset_txin.SetTxOut(coin.out);
+        }
+        const bool has_relative_lock{tx->version >= 2 && !(txin.nSequence & CTxIn::SEQUENCE_LOCKTIME_DISABLE_FLAG)};
+        if (has_relative_lock) preset_txin.SetSequence(txin.nSequence);
+        // Preserve locktime when preset sequences disable anti-fee-sniping or when the original uses an active timestamp
+        if (has_relative_lock || (tx->nLockTime >= LOCKTIME_THRESHOLD && txin.nSequence != CTxIn::SEQUENCE_FINAL)) {
+            new_coin_control.m_locktime = tx->nLockTime;
         }
         input_value += coin.out.nValue;
         spent_outputs.push_back(coin.out);
@@ -305,22 +313,12 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
         new_coin_control.m_feerate = EstimateFeeRate(wallet, wtx, old_fee, new_coin_control);
     }
 
-    // Fill in required inputs we are double-spending(all of them)
-    // N.B.: bip125 doesn't require all the inputs in the replaced transaction to be
-    // used in the replacement transaction, but it's very important for wallets to make
-    // sure that happens. If not, it would be possible to bump a transaction A twice to
-    // A2 and A3 where A2 and A3 don't conflict (or alternatively bump A to A2 and A2
-    // to A3 where A and A3 don't conflict). If both later get confirmed then the sender
-    // has accidentally double paid.
-    for (const auto& inputs : tx->vin) {
-        new_coin_control.Select(COutPoint(inputs.prevout));
-    }
     new_coin_control.m_allow_other_inputs = true;
 
     // We cannot source new unconfirmed inputs(bip125 rule 2)
     new_coin_control.m_min_depth = 1;
     // Save the previous locktime as the minimum value for anti fee sniping
-    assert(!new_coin_control.m_locktime.has_value());
+    assert(!coin_control.m_locktime.has_value());
     new_coin_control.m_minimum_locktime = tx->nLockTime;
 
     auto res = CreateTransaction(wallet, recipients, /*change_pos=*/std::nullopt, new_coin_control, false);

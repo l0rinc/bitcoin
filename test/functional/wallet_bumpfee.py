@@ -25,6 +25,7 @@ from test_framework.messages import (
     COIN,
     MAX_BIP125_RBF_SEQUENCE,
     MAX_SEQUENCE_NONFINAL,
+    SEQUENCE_FINAL,
 )
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import (
@@ -397,8 +398,15 @@ def test_segwit_bumpfee_succeeds(self, rbf_node, dest_address):
 
 def test_nonrbf_bumpfee_succeeds(self, peer_node, dest_address):
     self.log.info("Test that we can replace a non RBF transaction")
-    not_rbfid = peer_node.sendtoaddress(dest_address, Decimal("0.00090000"))
-    peer_node.bumpfee(not_rbfid)
+    utxo = peer_node.listunspent(minimum_amount=0.001)[0]
+    # A final sequence disables the future locktime
+    not_rbfid = peer_node.send(
+        outputs={dest_address: Decimal("0.00090000")},
+        inputs=[{"txid": utxo["txid"], "vout": utxo["vout"], "sequence": SEQUENCE_FINAL}],
+        locktime=peer_node.getblockchaininfo()["mediantime"] + 1,
+        replaceable=False,
+    )["txid"]
+    assert peer_node.bumpfee(not_rbfid)["txid"] in peer_node.getrawmempool()
     self.clear_mempool()
 
 
