@@ -100,6 +100,7 @@ private:
     /// could not roll back from. A later call commits when the chainstate has flushed far enough.
     void Commit();
 
+    /// Set the prune lock to the block's active-chain fork.
     void UpdatePruneLock(const CBlockIndex* block);
 
     /// Loop over disconnected blocks and call CustomRemove.

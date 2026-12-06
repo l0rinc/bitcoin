@@ -215,7 +215,7 @@ BOOST_FIXTURE_TEST_CASE(index_prune_lock_committed, PrunedTestChain100Setup)
     BOOST_CHECK_EQUAL(index.GetSummary().best_block_height, stale_height);
     PruneBlockFilesManual(chainstate, m_node.chain->getHeight().value());
     BOOST_CHECK(!m_node.chain->haveBlockOnDisk(saved_height + 1));
-    BOOST_CHECK(!m_node.chain->haveBlockOnDisk(fork_height)); // TODO: Do not prune past the saved locator's active-chain fork
+    BOOST_CHECK(m_node.chain->haveBlockOnDisk(fork_height));
     StopIndex(index, m_node);
 }
 

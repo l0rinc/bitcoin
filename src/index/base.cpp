@@ -490,6 +490,7 @@ void BaseIndex::UpdatePruneLock(const CBlockIndex* block)
 {
     if (AllowPrune()) {
         LOCK(::cs_main);
+        if (block) block = m_chainstate->m_chain.FindFork(*block);
         m_chainstate->m_blockman.UpdatePruneLock(GetName(), {.height_first = block ? block->nHeight : 0});
     }
 }
