@@ -140,6 +140,7 @@ class AssumeValidTest(BitcoinTestFramework):
             height += 1
         block_1_hash = self.blocks[0].hash_hex
         check_block_1 = f"Checked absolute lock times for block {block_1_hash}"
+        check_weight_1 = f"Checked full weight for block {block_1_hash}"
 
         self.start_node(1, extra_args=[f"-assumevalid={block102.hash_hex}"])
         self.start_node(2, extra_args=[f"-assumevalid={block102.hash_hex}"])
@@ -155,6 +156,7 @@ class AssumeValidTest(BitcoinTestFramework):
         with self.nodes[0].assert_debug_log(expected_msgs=[
             f"Enabling script verification at block #1 ({block_1_hash}): assumevalid=0 (always verify).",
             check_block_1,
+            check_weight_1,
         ]):
             p2p0.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[0].assert_debug_log(expected_msgs=[
@@ -173,11 +175,13 @@ class AssumeValidTest(BitcoinTestFramework):
         p2p1.send_header_for_blocks(self.blocks[2000:])
         with self.nodes[1].assert_debug_log(expected_msgs=[
             f"Disabling script verification at block #1 ({self.blocks[0].hash_hex}).",
+            check_weight_1,  # TODO: The buried assumevalid anchor makes this check unnecessary
         ], unexpected_msgs=[check_block_1]):
             p2p1.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[1].assert_debug_log(expected_msgs=[
             f"Enabling script verification at block #103 ({self.blocks[102].hash_hex}): block height above assumevalid height.",
             f"Checked absolute lock times for block {self.blocks[102].hash_hex}",
+            f"Checked full weight for block {self.blocks[102].hash_hex}",
         ]):
             for i in range(1, 2202):
                 p2p1.send_without_ping(msg_block(self.blocks[i]))
@@ -192,6 +196,7 @@ class AssumeValidTest(BitcoinTestFramework):
         with self.nodes[2].assert_debug_log(expected_msgs=[
             f"Enabling script verification at block #1 ({block_1_hash}): block too recent relative to best header.",
             check_block_1,
+            check_weight_1,
         ]):
             p2p2.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[2].assert_debug_log(expected_msgs=[

@@ -4286,6 +4286,7 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     if (GetBlockWeight(block) > MAX_BLOCK_WEIGHT) {
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-weight", strprintf("%s : weight limit failed", __func__));
     }
+    LogDebug(BCLog::VALIDATION, "Checked full weight for block %s", block.GetHash().ToString());
 
     return true;
 }
