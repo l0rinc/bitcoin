@@ -2393,7 +2393,7 @@ static const char* GetAssumeValidScriptCheckReason(const CBlockIndex* pindex, co
         } else {
             // This block is a member of the assumed verified chain and an ancestor of the best header.
             // Block merkle roots still commit to the transactions being connected.
-            // Skipping script verification and relative lock-time checks relies on the configured assumevalid history being valid.
+            // Skipped checks rely on the configured assumevalid history being valid.
             // The node can accept invalid assumevalid history if it violates only rules skipped here.
             // The equivalent time check discourages hash power from extorting the network via DOS attack
             //  into accepting an invalid block through telling users they must manually set assumevalid.

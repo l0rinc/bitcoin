@@ -37,7 +37,7 @@ struct ChainstateManagerOpts {
     std::optional<int32_t> check_block_index{};
     //! If set, it will override the minimum work we will assume exists on some valid chain.
     std::optional<arith_uint256> minimum_chain_work{};
-    //! If set, override the block hash used to decide which blocks can skip script and relative lock-time checks.
+    //! If set, override the block hash that identifies history eligible to skip script verification and absolute and relative lock-time checks.
     std::optional<uint256> assumed_valid_block{};
     //! If the tip is older than this, the node is considered to be in initial block download.
     std::chrono::seconds max_tip_age{DEFAULT_MAX_TIP_AGE};
