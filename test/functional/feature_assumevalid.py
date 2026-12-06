@@ -173,8 +173,7 @@ class AssumeValidTest(BitcoinTestFramework):
         p2p1.send_header_for_blocks(self.blocks[2000:])
         with self.nodes[1].assert_debug_log(expected_msgs=[
             f"Disabling script verification at block #1 ({self.blocks[0].hash_hex}).",
-            check_block_1,  # TODO: The buried assumevalid anchor makes this check unnecessary
-        ]):
+        ], unexpected_msgs=[check_block_1]):
             p2p1.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[1].assert_debug_log(expected_msgs=[
             f"Enabling script verification at block #103 ({self.blocks[102].hash_hex}): block height above assumevalid height.",
