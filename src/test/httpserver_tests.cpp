@@ -367,6 +367,22 @@ BOOST_AUTO_TEST_CASE(http_request_tests)
         BOOST_CHECK_EQUAL(req.Load(reader), HTTPRequest::State::NeedsBody);
     }
     {
+        HTTPRequest req;
+        LineReader reader("POST / HTTP/1.1\r\n"
+                          "Transfer-Encoding: gzip\r\n"
+                          "Content-Length: 8\r\n\r\n"
+                          "12345678", MAX_HEADERS_SIZE);
+        BOOST_CHECK_EXCEPTION(req.Load(reader), std::runtime_error, HasReason{"Unsupported Transfer-Encoding"});
+    }
+    {
+        HTTPRequest req;
+        LineReader reader("POST / HTTP/1.1\r\n"
+                          "Transfer-Encoding: chunked\r\n"
+                          "Transfer-Encoding: gzip\r\n\r\n"
+                          "8\r\n12345678\r\n0\r\n\r\n", MAX_HEADERS_SIZE);
+        BOOST_CHECK_EXCEPTION(req.Load(reader), std::runtime_error, HasReason{"Unsupported Transfer-Encoding"});
+    }
+    {
         // Support "chunked" transfer. Chunk lengths are ascii-encoded hex integers, whitespace ignored
         HTTPRequest req;
         std::string_view ok_chunked = "GET / HTTP/1.0\n"
@@ -492,11 +508,14 @@ BOOST_AUTO_TEST_CASE(http_request_state_tests)
 
         client->Receive("POST / HTTP/1.0\n"
                         "Host: 127.0.0.1\n"
-                        "Content-Length: 10\n\n"
-                        "I miss");
+                        "Content-Length: 10\n\n");
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         // Because of the Content-Length header we know the body is not complete
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsBody);
+
+        client->Receive("I miss");
+        BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
+        BOOST_CHECK(client->GetRecvBuffer().empty());
 
         // Finish sending first request and include second request in the same buffer
         client->Receive(" you"
@@ -619,13 +638,11 @@ BOOST_AUTO_TEST_CASE(http_request_state_tests)
 
         // Request is in the buffer
         client->Receive("POST / HTTP/1.0\n"
-                        "Host: 127.0.0.1\n");
+                        "Host: 127.0.0.1\n" + std::string(MAX_HEADERS_SIZE, 'x'));
         BOOST_CHECK(!client->GetRecvBuffer().empty());
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsHeaders);
-        client->Receive("Invalid header with no colon\n"
-                        "\n"
-                        "body is not read");
+        client->Receive("x");
         // Reading throws an error, sets state
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), Error);
@@ -716,11 +733,14 @@ BOOST_AUTO_TEST_CASE(http_request_state_tests)
         client->Receive("Expires:");
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsBody);
+        client->Receive(" never");
+        BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
 
         // Finish the trailer line
-        client->Receive("never\n");
+        client->Receive("\n");
         BOOST_CHECK(!HTTPRemoteClient::TryReadRequest(client));
         BOOST_CHECK_EQUAL(client->GetRequest()->GetState(), NeedsBody);
+        BOOST_CHECK(client->GetRecvBuffer().empty());
 
         // Terminate
         client->Receive("\n");

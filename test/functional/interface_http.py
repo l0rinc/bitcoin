@@ -158,6 +158,7 @@ class HTTPBasicsTest (BitcoinTestFramework):
         self.check_disallowed_http_methods()
         self.check_path_traversal()
         self.check_request_smuggling_cl_te()
+        self.check_unsupported_transfer_encoding()
         self.check_duplicate_content_length()
         self.check_null_byte_in_uri()
         self.check_invalid_http_version()
@@ -565,9 +566,26 @@ class HTTPBasicsTest (BitcoinTestFramework):
         ).encode("ascii") + chunk_body
         conn.send_raw(raw)
         response = conn.recv_raw().decode()
-        assert "HTTP/1.1 200 OK" in response
-        count = self.node.getblockcount()
-        assert f'"result":{count}' in response
+        assert response.startswith("HTTP/1.1 400")
+        assert conn.sock_closed()
+
+
+    def check_unsupported_transfer_encoding(self):
+        self.log.info("Check unsupported Transfer-Encoding handling")
+        conn = BitcoinHTTPConnection(self.node)
+        body = '{"method":"getblockcount"}'
+        raw = (
+            f"POST / HTTP/1.1\r\n"
+            f"Host: {conn.url.hostname}\r\n"
+            f"Authorization: Basic {str_to_b64str(conn.authpair)}\r\n"
+            f"Transfer-Encoding: gzip\r\n"
+            f"Content-Length: {len(body)}\r\n"
+            f"\r\n"
+            f"{body}"
+        ).encode("ascii")
+        conn.send_raw(raw)
+        response = conn.recv_raw().decode()
+        assert response.startswith("HTTP/1.1 400")
 
 
     def check_duplicate_content_length(self):

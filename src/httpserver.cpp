@@ -430,8 +430,16 @@ bool HTTPRequest::LoadHeaders(LineReader& reader)
 bool HTTPRequest::LoadBody(LineReader& reader)
 {
     // https://httpwg.org/specs/rfc9112.html#message.body
-    auto transfer_encoding_header = m_headers.FindFirst("Transfer-Encoding");
-    if (transfer_encoding_header && ToLower(transfer_encoding_header.value()) == "chunked") {
+    const auto transfer_encoding_values{m_headers.FindAll("Transfer-Encoding")};
+    const auto content_length_values{m_headers.FindAll("Content-Length")};
+    if (!transfer_encoding_values.empty() &&
+        (transfer_encoding_values.size() != 1 || ToLower(transfer_encoding_values.front()) != "chunked")) {
+        throw std::runtime_error("Unsupported Transfer-Encoding");
+    }
+    if (!transfer_encoding_values.empty() && !content_length_values.empty()) {
+        throw std::runtime_error("Both Transfer-Encoding and Content-Length present");
+    }
+    if (!transfer_encoding_values.empty()) {
         // Transfer-Encoding: https://datatracker.ietf.org/doc/html/rfc7230.html#section-3.3.1
         // Chunked Transfer Coding: https://datatracker.ietf.org/doc/html/rfc7230.html#section-4.1
         // see evhttp_handle_chunked_read() in libevent http.c
@@ -504,7 +512,6 @@ bool HTTPRequest::LoadBody(LineReader& reader)
         return false;
     } else {
         // No Content-length or Transfer-Encoding header means no body, see libevent evhttp_get_body()
-        auto content_length_values{m_headers.FindAll("Content-Length")};
         if (content_length_values.empty()) return true;
 
         // Duplicate Content-Length headers are allowed only if they all have the same value
@@ -1098,7 +1105,10 @@ std::unique_ptr<HTTPRequest> HTTPRemoteClient::TryReadRequest(const std::shared_
 std::unique_ptr<HTTPRequest> HTTPRemoteClient::TryReadRequestInternal()
 {
     try {
-        if (!m_recv_buffer.empty()) {
+        // While waiting for the end of a line, only check the newly received bytes
+        if (!m_recv_buffer.empty() &&
+            (m_incomplete_line_size == 0 || m_recv_buffer.size() > MAX_HEADERS_SIZE ||
+             m_recv_buffer.find('\n', m_incomplete_line_size) != std::string::npos)) {
             // Read data from the buffer into the current request
             LineReader reader(m_recv_buffer, MAX_HEADERS_SIZE);
             try {
@@ -1137,6 +1147,8 @@ std::unique_ptr<HTTPRequest> HTTPRemoteClient::TryReadRequestInternal()
         m_disconnect = true;
         return nullptr;
     }
+
+    m_incomplete_line_size = m_req->GetState() == HTTPRequest::State::Complete ? 0 : m_recv_buffer.size();
 
     // If the request is ready, hand it to a worker.
     if (m_req->GetState() == HTTPRequest::State::Complete) {
