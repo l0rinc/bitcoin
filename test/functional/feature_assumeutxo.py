@@ -557,6 +557,12 @@ class AssumeutxoTest(BitcoinTestFramework):
         assert_equal(bv_res["snapshotheight"], SNAPSHOT_BASE_HEIGHT)
         assert_equal(bv_res["blocks"], START_HEIGHT)
         assert_equal(bv_res["bestblockhash"], n1.getblockhash(START_HEIGHT))
+        # Manual pruning needs to give indexes a chance to save their progress on the validated chain
+        background_flush = f"ChainStateFlushed: block hash={bv_res['bestblockhash']}"
+        snapshot_flush = f"ChainStateFlushed: block hash={snapshot_hash}"
+        with n1.assert_debug_log([], unexpected_msgs=[background_flush, snapshot_flush]):  # TODO: Flush the validated chain so indexes can commit.
+            n1.pruneblockchain(1)
+
         block = n1.getblockheader(bv_res["bestblockhash"])
         assert_equal(bv_res["mediantime"], block["mediantime"])
         assert_equal(bv_res["chainwork"], block["chainwork"])
