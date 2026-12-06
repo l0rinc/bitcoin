@@ -4240,6 +4240,8 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
         }
     }
 
+    LogDebug(BCLog::VALIDATION, "Checked absolute lock times for block %s", block.GetHash().ToString());
+
     // Enforce rule that the coinbase starts with serialized block height
     if (DeploymentActiveAfter(pindexPrev, chainman, Consensus::DEPLOYMENT_HEIGHTINCB))
     {
