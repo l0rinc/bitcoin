@@ -918,6 +918,18 @@ BOOST_AUTO_TEST_CASE(checktxinputs_invalid_transactions_test)
                   TxValidationResult::TX_PREMATURE_SPEND, /*expected_reason=*/"bad-txns-premature-spend-of-coinbase");
 }
 
+BOOST_AUTO_TEST_CASE(checktxinputs_availability_and_fees)
+{
+    const COutPoint prevout{Txid::FromUint256(uint256::ONE), 0};
+    const CTransaction tx{{CTxIn{prevout}}, {CTxOut{0, CScript{} << OP_TRUE}}};
+    CCoinsViewCache inputs{&CoinsViewEmpty::Get()};
+    inputs.AddCoin(prevout, Coin{{1, CScript{} << OP_TRUE}, /*nHeightIn=*/1, /*fCoinBaseIn=*/false}, /*possible_overwrite=*/false);
+    TxValidationState state;
+    CAmount fee{0};
+    BOOST_REQUIRE(Consensus::CheckTxInputs(tx, state, inputs, /*nSpendHeight=*/2, fee));
+    BOOST_CHECK_EQUAL(fee, 1);
+}
+
 BOOST_AUTO_TEST_CASE(isfinaltx_sequences_test)
 {
     constexpr int height{100};
