@@ -187,11 +187,10 @@ class AssumeValidTest(BitcoinTestFramework):
         ], unexpected_msgs=[check_block_1, check_weight_1]):
             p2p1.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[1].assert_debug_log(expected_msgs=[
-            checked_reward,  # TODO: The reward check is unnecessary for assumevalid replay
             f"Enabling script verification at block #103 ({self.blocks[102].hash_hex}): block height above assumevalid height.",
             f"Checked absolute lock times for block {self.blocks[102].hash_hex}",
             f"Checked full weight for block {self.blocks[102].hash_hex}",
-        ]):
+        ], unexpected_msgs=[checked_reward]):
             for i in range(1, 2202):
                 p2p1.send_without_ping(msg_block(self.blocks[i]))
             # Syncing 2200 blocks can take a while on slow systems. Give it plenty of time to sync.
