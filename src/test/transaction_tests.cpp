@@ -928,6 +928,12 @@ BOOST_AUTO_TEST_CASE(checktxinputs_availability_and_fees)
     CAmount fee{0};
     BOOST_REQUIRE(Consensus::CheckTxInputs(tx, state, inputs, /*nSpendHeight=*/2, fee));
     BOOST_CHECK_EQUAL(fee, 1);
+    BOOST_REQUIRE(Consensus::CheckTxInputs(tx, state, inputs, /*nSpendHeight=*/2, fee, /*check_maturity_and_values=*/false));
+    BOOST_CHECK_EQUAL(fee, 0);
+
+    BOOST_REQUIRE(inputs.SpendCoin(prevout));
+    BOOST_CHECK(!Consensus::CheckTxInputs(tx, state, inputs, /*nSpendHeight=*/2, fee, /*check_maturity_and_values=*/false));
+    BOOST_CHECK_EQUAL(state.GetResult(), TxValidationResult::TX_MISSING_INPUTS);
 }
 
 BOOST_AUTO_TEST_CASE(isfinaltx_sequences_test)
