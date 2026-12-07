@@ -2703,6 +2703,9 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-amount",
                       strprintf("coinbase pays too much (actual=%d vs limit=%d)", block.vtx[0]->GetValueOut(), blockReward));
     }
+    if (state.IsValid()) {
+        LogDebug(BCLog::VALIDATION, "Checked coinbase reward for block %s with %d sat in fees", block_hash.ToString(), nFees);
+    }
     if (control) {
         auto parallel_result = control->Complete();
         if (parallel_result.has_value() && state.IsValid()) {
