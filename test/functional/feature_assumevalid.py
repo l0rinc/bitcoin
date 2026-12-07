@@ -39,6 +39,7 @@ from test_framework.blocktools import (
     COINBASE_MATURITY,
     create_block,
     create_coinbase,
+    create_tx_with_script,
 )
 from test_framework.messages import (
     CBlockHeader,
@@ -89,9 +90,12 @@ class AssumeValidTest(BitcoinTestFramework):
         # Get a pubkey for the coinbase TXO
         _, coinbase_pubkey = generate_keypair()
 
-        # Create the first block with a coinbase output to our key
+        # Give the first coinbase an extra output for a valid fee-paying spend
         height = 1
-        block = create_block(self.tip, create_coinbase(height, coinbase_pubkey), ntime=self.block_time)
+        coinbase = create_coinbase(height, coinbase_pubkey)
+        coinbase.vout[0].nValue -= 1
+        coinbase.vout.append(CTxOut(1, CScript([OP_TRUE])))
+        block = create_block(self.tip, coinbase, ntime=self.block_time)
         self.blocks.append(block)
         self.block_time += 1
         block.solve()
@@ -100,9 +104,11 @@ class AssumeValidTest(BitcoinTestFramework):
         self.tip = block.hash_int
         height += 1
 
-        # Bury the block 100 deep so the coinbase output is spendable
-        for _ in range(100):
-            block = create_block(self.tip, height=height, ntime=self.block_time)
+        # Spend the extra coinbase output when it matures
+        spend = create_tx_with_script(coinbase, 1, amount=0)
+        for _ in range(COINBASE_MATURITY):
+            txlist = [spend] if height == COINBASE_MATURITY + 1 else None
+            block = create_block(self.tip, height=height, ntime=self.block_time, txlist=txlist)
             block.solve()
             self.blocks.append(block)
             self.tip = block.hash_int
@@ -131,6 +137,7 @@ class AssumeValidTest(BitcoinTestFramework):
             self.block_time += 1
             height += 1
         block_1_hash = self.blocks[0].hash_hex
+        checked_reward = f"Checked coinbase reward for block {self.blocks[COINBASE_MATURITY].hash_hex} with 1 sat in fees"
 
         self.start_node(1, extra_args=[f"-assumevalid={block102.hash_hex}"])
         self.start_node(2, extra_args=[f"-assumevalid={block102.hash_hex}"])
@@ -148,6 +155,7 @@ class AssumeValidTest(BitcoinTestFramework):
         ]):
             p2p0.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[0].assert_debug_log(expected_msgs=[
+            checked_reward,
             "Block validation error: block-script-verify-flag-failed",
         ]):
             for i in range(1, 103):
@@ -166,6 +174,7 @@ class AssumeValidTest(BitcoinTestFramework):
         ]):
             p2p1.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[1].assert_debug_log(expected_msgs=[
+            checked_reward,  # TODO: The reward check is unnecessary for assumevalid replay
             f"Enabling script verification at block #103 ({self.blocks[102].hash_hex}): block height above assumevalid height.",
         ]):
             for i in range(1, 2202):
@@ -183,6 +192,7 @@ class AssumeValidTest(BitcoinTestFramework):
         ]):
             p2p2.send_and_ping(msg_block(self.blocks[0]))
         with self.nodes[2].assert_debug_log(expected_msgs=[
+            checked_reward,
             "Block validation error: block-script-verify-flag-failed",
         ]):
             for i in range(1, 103):
