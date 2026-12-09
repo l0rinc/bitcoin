@@ -175,7 +175,7 @@ BOOST_FIXTURE_TEST_CASE(index_prune_lock_uncommitted, PrunedTestChain100Setup)
 
     BOOST_REQUIRE(index.Init());
     BOOST_CHECK_EQUAL(index.GetSummary().best_block_height, 0);
-    BOOST_CHECK(!m_node.chain->haveBlockOnDisk(1)); // TODO: Do not prune past the index's saved progress
+    BOOST_CHECK(m_node.chain->haveBlockOnDisk(1));
     StopIndex(index, m_node);
 }
 

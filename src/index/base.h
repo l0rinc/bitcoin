@@ -137,7 +137,7 @@ protected:
 
     virtual DB& GetDB() const = 0;
 
-    /// Update the internal best block index as well as the prune lock.
+    /// Update the internal best block index.
     void SetBestBlockIndex(const CBlockIndex* block);
 
 public:
