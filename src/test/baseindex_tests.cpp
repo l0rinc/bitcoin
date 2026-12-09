@@ -263,12 +263,12 @@ BOOST_FIXTURE_TEST_CASE(index_prune_lock_automatic, PruneFlushSetup)
     }
     BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 0);
     WITH_LOCK(cs_main, blockman.GetBlockFileInfo(0)->nHeightLast = original_last_height);
-    BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 0); // TODO: Flush once so a blocked index can commit its progress
+    BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 1);
     BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 0);
     BOOST_CHECK(m_node.chain->haveBlockOnDisk(1));
 
     WITH_LOCK(cs_main, blockman.UpdatePruneLock("stuck", {.height_first = 20}));
-    BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 0); // TODO: Flush again when a different height limits pruning
+    BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 1);
     BOOST_CHECK_EQUAL(PruneAndCountFlushes(), 0);
 
     WITH_LOCK(cs_main, blockman.GetBlockFileInfo(0)->nSize = original_size);
