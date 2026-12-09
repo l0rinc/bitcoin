@@ -560,7 +560,7 @@ class AssumeutxoTest(BitcoinTestFramework):
         # Manual pruning needs to give indexes a chance to save their progress on the validated chain
         background_flush = f"ChainStateFlushed: block hash={bv_res['bestblockhash']}"
         snapshot_flush = f"ChainStateFlushed: block hash={snapshot_hash}"
-        with n1.assert_debug_log([], unexpected_msgs=[background_flush, snapshot_flush]):  # TODO: Flush the validated chain so indexes can commit.
+        with n1.assert_debug_log([background_flush], unexpected_msgs=[snapshot_flush]):
             n1.pruneblockchain(1)
 
         block = n1.getblockheader(bv_res["bestblockhash"])
