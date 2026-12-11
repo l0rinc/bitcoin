@@ -607,12 +607,13 @@ def random_checksig_style(pubkey):
         ret = CScript([pubkey, opcode])
     return bytes(ret)
 
-def bitflipper(expr):
-    """Return a callable that evaluates expr and returns it with a random bitflip."""
+def bitflipper(expr, *, bit=None):
+    """Return a callable that evaluates expr and returns it with the given bit flipped (random if omitted)."""
     def fn(ctx):
         sub = deep_eval(ctx, expr)
         assert isinstance(sub, bytes)
-        return (int.from_bytes(sub, 'little') ^ (1 << random.randrange(len(sub) * 8))).to_bytes(len(sub), 'little')
+        pos = random.randrange(len(sub) * 8) if bit is None else bit
+        return (int.from_bytes(sub, 'little') ^ (1 << pos)).to_bytes(len(sub), 'little')
     return fn
 
 def zero_appender(expr):
@@ -1149,6 +1150,80 @@ def spenders_taproot_active():
                     standard = annex is None and dummylen <= 80 and len(pubkey) == 32
                     add_spender(spenders, "tapscript/sigopsratio_%i" % fn_num, tap=tap, leaf="s", annex=annex, hashtype=hashtype, key=secs[1], inputs=[getter("sign"), random.randbytes(dummylen)], standard=standard, failure={"inputs": [getter("sign"), random.randbytes(dummylen - 1)]}, **ERR_TAPSCRIPT_VALIDATION_WEIGHT)
 
+    # == Test repeated signature checks within a single Tapscript execution ==
+
+    def two_checks(first, second):
+        return CScript([first, OP_CHECKSIGVERIFY, second, OP_CHECKSIG])
+
+    unknown_key = b'\x02' + pubs[1]
+
+    # Within one Tapscript execution, the transaction data the sighash commits to is fixed, so checks can only differ
+    # in the signature (R, s, hashtype byte), the pubkey, the last executed OP_CODESEPARATOR, the opcode and the
+    # signature being empty. (Data that differs between inputs is tested in spenders_taproot_input_pairs.) Each script
+    # below performs several checks, with the later signatures identical to an earlier valid one, except for one aspect
+    # in the failure variants. Every check must be evaluated on its own. Signing is deterministic, so identical checks
+    # use identical bytes. The inputs are in witness order: the last one is consumed by the first check.
+    tap = taproot_construct(pubs[0], [
+        ("two", two_checks(pubs[1], pubs[1])),
+        ("csa_csv", CScript([OP_0, pubs[1], OP_CHECKSIGADD, OP_VERIFY, pubs[1], OP_CHECKSIGVERIFY, OP_1])),
+        ("one_of_two", CScript([pubs[1], OP_CHECKSIG, pubs[1], OP_CHECKSIGADD, OP_1, OP_EQUAL])),
+        ("other_key", two_checks(pubs[1], pubs[2])),
+        ("unknown_key", two_checks(pubs[1], unknown_key)),
+        ("unknown_key_first", two_checks(unknown_key, pubs[1])),
+        ("empty_key", two_checks(pubs[1], OP_0)),
+        # The OP_CODESEPARATOR is at opcode position 3, and only executed if the input between the signatures is true.
+        ("codesep", CScript([pubs[1], OP_CHECKSIGVERIFY, OP_IF, OP_CODESEPARATOR, OP_ENDIF, pubs[1], OP_CHECKSIG])),
+        # Each check follows an executed OP_CODESEPARATOR, at opcode positions 0 and 3.
+        ("codesep_twice", CScript([OP_CODESEPARATOR, pubs[1], OP_CHECKSIGVERIFY, OP_CODESEPARATOR, pubs[1], OP_CHECKSIG])),
+    ])
+
+    sig = getter("sign")
+    two_sigs = [sig, sig]
+    common = dict(tap=tap, key=secs[1], deterministic=True)
+
+    def add_repeat(comment, leaf, *, fail_inputs, inputs=two_sigs, **kwargs):
+        """Add a spender, by default giving the same valid signature to both checks."""
+        add_spender(spenders, "repeat/" + comment, leaf=leaf, inputs=inputs, failure={"inputs": fail_inputs}, **common, **kwargs)
+
+    # Signature bytes: R or s (both boundary bits and one random interior bit of each half), and size.
+    for bit in (0, random.randrange(1, 255), 255, 256, random.randrange(257, 511), 511):
+        add_repeat(f"sig_bitflip_{bit}", "two", fail_inputs=[bitflipper(sig, bit=bit), sig], **ERR_SCHNORR_SIG)
+    add_repeat("sig_short", "two", fail_inputs=[byte_popper(sig), sig], **ERR_SCHNORR_SIG_SIZE)
+    add_repeat("sig_long", "two", fail_inputs=[zero_appender(zero_appender(sig)), sig], **ERR_SCHNORR_SIG_SIZE)
+    # Hashtype byte: the same signature with another hashtype byte.
+    hashtype_errs = [
+        (SIGHASH_DEFAULT, b'\x00', ERR_SCHNORR_SIG_HASHTYPE),
+        (SIGHASH_DEFAULT, b'\x01', ERR_SCHNORR_SIG),
+        (SIGHASH_ALL, b'', ERR_SCHNORR_SIG),
+        (SIGHASH_ALL, b'\x02', ERR_SCHNORR_SIG),
+        (SIGHASH_ALL, b'\x81', ERR_SCHNORR_SIG),
+        (SIGHASH_ALL, b'\x04', ERR_SCHNORR_SIG_HASHTYPE)
+    ]
+    for hashtype, byte, err in hashtype_errs:
+        add_repeat(f"hashtype_{hashtype}_to_{byte.hex() or 'none'}", "two", hashtype=hashtype,
+                   fail_inputs=[getter("sign", bytes_hashtype=byte), sig], **err)
+    add_repeat("hashtype_single_without_output", "two", hashtype=SIGHASH_NONE, need_vin_vout_mismatch=True,
+               fail_inputs=[getter("sign", bytes_hashtype=bytes([SIGHASH_SINGLE])), sig], **ERR_SCHNORR_SIG_HASHTYPE)
+    # Pubkey: another key, an unknown key type after and before a known one (nonstandard, accepts any non-empty signature), and an empty key.
+    other_sig = getter("sign", key=secs[2])
+    add_repeat("other_key", "other_key", inputs=[other_sig, sig], fail_inputs=two_sigs, **ERR_SCHNORR_SIG)
+    add_repeat("unknown_key", "unknown_key", inputs=[other_sig, sig], fail_inputs=[b'', sig], standard=False, **ERR_EVAL_FALSE)
+    add_repeat("unknown_key_first", "unknown_key_first", inputs=[sig, other_sig], fail_inputs=[other_sig, other_sig], standard=False, **ERR_SCHNORR_SIG)
+    add_spender(spenders, "repeat/empty_key", leaf="two", inputs=two_sigs, failure={"leaf": "empty_key"}, **common, **ERR_TAPSCRIPT_EMPTY_PUBKEY)
+    # OP_CODESEPARATOR: the same signature before and after one that is not executed, and the position of an executed one.
+    sig_at_0 = getter("sign", codeseppos=0)
+    add_repeat("codesep_unexecuted", "codesep", inputs=[sig, b'', sig], fail_inputs=[sig, b'\x01', sig], **ERR_SCHNORR_SIG)
+    add_repeat("codesep_moved", "codesep_twice", inputs=[getter("sign", codeseppos=3), sig_at_0], fail_inputs=[sig_at_0, sig_at_0], **ERR_SCHNORR_SIG)
+    # Opcodes: each of OP_CHECKSIG, OP_CHECKSIGVERIFY and OP_CHECKSIGADD as first and as second check, with the second
+    # signature invalid or empty after a valid first one, and an empty signature followed by a valid one.
+    bad_sig = bitflipper(sig)
+    add_repeat("two_empty", "two", fail_inputs=[b'', sig], **ERR_EVAL_FALSE)
+    add_repeat("csa_csv_invalid", "csa_csv", fail_inputs=[bad_sig, sig], **ERR_SCHNORR_SIG)
+    add_repeat("csa_csv_empty", "csa_csv", fail_inputs=[b'', sig], **ERR_CHECKSIGVERIFY)
+    add_repeat("one_of_two_empty_first", "one_of_two", inputs=[sig, b''], fail_inputs=[bad_sig, b''], **ERR_SCHNORR_SIG)
+    add_repeat("one_of_two_empty_second", "one_of_two", inputs=[b'', sig], fail_inputs=two_sigs, **ERR_EVAL_FALSE)
+    add_repeat("one_of_two_invalid_second", "one_of_two", inputs=[b'', sig], fail_inputs=[bad_sig, sig], **ERR_SCHNORR_SIG)
+
     # Future leaf versions
     for leafver in range(0, 0x100, 2):
         if leafver == LEAF_VERSION_TAPSCRIPT or leafver == ANNEX_TAG:
@@ -1317,6 +1392,26 @@ def spenders_taproot_active():
     return spenders
 
 
+def spenders_taproot_input_pairs():
+    """Yield one pair of spenders per hashtype, each pair to be tested as the two inputs of one transaction.
+
+    Both spenders in a pair have the same pubkey and script. The failure variant of each uses the signature bytes
+    that are valid for the other input.
+    """
+    sec = generate_privkey()
+    pub = compute_xonly_pubkey(sec)[0]
+    tap = taproot_construct(pub, [("s", CScript([pub, OP_CHECKSIG]))])
+
+    def signed_as_other(ctx):
+        """Override the context to sign for the other input of the pair."""
+        # The pair is the transaction's only two inputs, so the other index is 1 - idx.
+        return override(default_sign, idx=1 - get(ctx, "idx"))(ctx)
+
+    for hashtype in [SIGHASH_DEFAULT, SIGHASH_ANYONECANPAY | SIGHASH_NONE]:
+        spender = make_spender(f"repeat/other_input_{hashtype}", tap=tap, leaf="s", key=sec, hashtype=hashtype, deterministic=True, **SINGLE_SIG, failure={"sign": signed_as_other}, **ERR_SCHNORR_SIG)
+        yield [spender] * 2
+
+
 def spenders_taproot_nonstandard():
     """Spenders for testing that post-activation Taproot rules may be nonstandard."""
 
@@ -1439,7 +1534,7 @@ class TaprootTest(BitcoinTestFramework):
         block.solve()
         block_response = node.submitblock(block.serialize().hex())
         if err_msg is not None:
-            assert block_response is not None and err_msg in block_response, "Missing error message '%s' from block response '%s': %s" % (err_msg, "(None)" if block_response is None else block_response, msg)
+            assert block_response is not None and f"({err_msg})" in block_response, "Missing error message '%s' from block response '%s': %s" % (err_msg, "(None)" if block_response is None else block_response, msg)
         if accept:
             assert node.getbestblockhash() == block.hash_hex, "Failed to accept: %s (response: %s)" % (msg, block_response)
             self.tip = block.hash_int
@@ -1578,6 +1673,7 @@ class TaprootTest(BitcoinTestFramework):
             for i in range(len(input_utxos)):
                 if input_utxos[i].spender.need_vin_vout_mismatch:
                     first_mismatch_input = i
+                    break
             assert first_mismatch_input is None or first_mismatch_input > 0
 
             # Decide fee, and add CTxIns to tx.
@@ -1898,6 +1994,10 @@ class TaprootTest(BitcoinTestFramework):
         consensus_spenders = sample_spenders()
         consensus_spenders += spenders_taproot_active()
         self.test_spenders(self.nodes[0], consensus_spenders, input_counts=[1, 2, 2, 2, 2, 3])
+
+        # Transactions with exactly two inputs using the same script and key.
+        for pair in spenders_taproot_input_pairs():
+            self.test_spenders(self.nodes[0], pair, input_counts=[2])
 
         # Run each test twice; once in isolation, and once combined with others. Testing in isolation
         # means that the standardness is verified in every test (as combined transactions are only standard

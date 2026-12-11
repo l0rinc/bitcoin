@@ -10,6 +10,7 @@
 #include <random.h>
 #include <script/interpreter.h>
 #include <uint256.h>
+#include <util/hasher.h>
 #include <util/log.h>
 
 #include <mutex>
@@ -77,8 +78,9 @@ bool CachingTransactionSignatureChecker::VerifySchnorrSignature(std::span<const 
 {
     uint256 entry;
     m_signature_cache.ComputeEntrySchnorr(entry, sighash, sig, pubkey);
-    if (m_signature_cache.Get(entry, !store)) return true;
+    if (m_verified_schnorr.contains(entry) || m_signature_cache.Get(entry, !store)) return true;
     if (!TransactionSignatureChecker::VerifySchnorrSignature(sig, pubkey, sighash)) return false;
     if (store) m_signature_cache.Set(entry);
+    m_verified_schnorr.insert(entry);
     return true;
 }
