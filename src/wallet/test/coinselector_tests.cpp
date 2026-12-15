@@ -187,13 +187,15 @@ BOOST_AUTO_TEST_CASE(bnb_search_test)
 
         CoinsResult available_coins;
 
-        add_coin(available_coins, *wallet, 1, coin_selection_params_bnb.m_effective_feerate);
-        BOOST_CHECK(!SelectCoinsBnB(GroupCoins(available_coins.All()), 1 * CENT, coin_selection_params_bnb.m_cost_of_change));
-
-        available_coins = {};
+        add_coin(available_coins, *wallet, 1, coin_selection_params_bnb.m_effective_feerate, 6 * 24, false, 0, /*spendable=*/true);
         add_coin(available_coins, *wallet, 1 * CENT, coin_selection_params_bnb.m_effective_feerate);
-        const auto result9 = SelectCoinsBnB(GroupCoins(available_coins.All()), 1 * CENT, coin_selection_params_bnb.m_cost_of_change);
-        BOOST_CHECK(result9);
+        auto groups = GroupOutputs(*wallet, available_coins, coin_selection_params_bnb, {{filter_standard}});
+        auto& [positive_group, mixed_group] = groups.at(filter_standard).all_groups;
+        BOOST_CHECK_EQUAL(mixed_group.size(), 2U);
+        BOOST_REQUIRE_EQUAL(positive_group.size(), 1U);
+
+        const auto result9 = SelectCoinsBnB(positive_group, 1 * CENT, coin_selection_params_bnb.m_cost_of_change);
+        BOOST_REQUIRE(result9);
         BOOST_CHECK_EQUAL(result9->GetSelectedValue(), 1 * CENT);
         expected_attempts = 1;
         BOOST_CHECK_MESSAGE(result9->GetSelectionsEvaluated() == expected_attempts, strprintf("Expected %i attempts, but got %i", expected_attempts, result9->GetSelectionsEvaluated()));
