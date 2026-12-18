@@ -289,28 +289,26 @@ public:
         LOCK(m_wallet->cs_wallet);
         return m_wallet->AbandonTransaction(txid);
     }
+    bool transactionCanBeBroadcast(const Txid& txid) override { return m_wallet->TransactionCanBeBroadcast(txid).has_value(); }
+    util::Expected<void, WalletError> rebroadcastTransaction(const Txid& txid) override
+    {
+        return m_wallet->RebroadcastSingleTransaction(txid);
+    }
     bool transactionCanBeBumped(const Txid& txid) override
     {
-        return feebumper::TransactionCanBeBumped(*m_wallet.get(), txid);
+        return feebumper::TransactionCanBeBumped(*m_wallet, txid);
     }
-    bool createBumpTransaction(const Txid& txid,
-        const CCoinControl& coin_control,
-        std::vector<bilingual_str>& errors,
-        CAmount& old_fee,
-        CAmount& new_fee,
-        CMutableTransaction& mtx) override
+    util::Expected<BumpTransactionResult, WalletError> createBumpTransaction(const Txid& txid,
+        const CCoinControl& coin_control) override
     {
         std::vector<CTxOut> outputs; // just an empty list of new recipients for now
-        return feebumper::CreateRateBumpTransaction(*m_wallet.get(), txid, coin_control, errors, old_fee, new_fee, mtx, /* require_mine= */ true, outputs) == feebumper::Result::OK;
+        return feebumper::CreateRateBumpTransaction(*m_wallet, txid, coin_control, /*require_mine=*/true, outputs);
     }
-    bool signBumpTransaction(CMutableTransaction& mtx) override { return feebumper::SignTransaction(*m_wallet.get(), mtx); }
-    bool commitBumpTransaction(const Txid& txid,
-        CMutableTransaction&& mtx,
-        std::vector<bilingual_str>& errors,
-        Txid& bumped_txid) override
+    bool signBumpTransaction(CMutableTransaction& mtx) override { return feebumper::SignTransaction(*m_wallet, mtx); }
+    util::Expected<BumpCommitResult, WalletError> commitBumpTransaction(const Txid& txid,
+        CTransactionRef tx) override
     {
-        return feebumper::CommitTransaction(*m_wallet.get(), txid, std::move(mtx), errors, bumped_txid) ==
-               feebumper::Result::OK;
+        return feebumper::CommitTransaction(*m_wallet, txid, std::move(tx));
     }
     CTransactionRef getTx(const Txid& txid) override
     {

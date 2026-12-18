@@ -24,7 +24,6 @@ from test_framework.extendedkey import ExtendedPrivateKey
 from test_framework.messages import (
     COIN,
     MAX_BIP125_RBF_SEQUENCE,
-    MAX_SEQUENCE_NONFINAL,
 )
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import (
@@ -94,7 +93,6 @@ class BumpFeeTest(BitcoinTestFramework):
         test_dust_to_fee(self, rbf_node, dest_address)
         test_watchonly_psbt(self, peer_node, rbf_node, dest_address)
         test_rebumping(self, rbf_node, dest_address)
-        test_rebumping_not_replaceable(self, rbf_node, dest_address)
         test_bumpfee_already_spent(self, rbf_node, dest_address)
         test_unconfirmed_not_spendable(self, rbf_node, rbf_node_address)
         test_bumpfee_metadata(self, rbf_node, dest_address)
@@ -187,6 +185,10 @@ class BumpFeeTest(BitcoinTestFramework):
 
         self.log.info("Test outputs and original_change_index cannot both be provided")
         assert_raises_rpc_error(-8, "The options 'outputs' and 'original_change_index' are incompatible. You can only either specify a new set of outputs, or designate a change output to be recycled.", rbf_node.bumpfee, rbfid, {"original_change_index": 2, "outputs": [{dest_address: 0.1}]})
+
+        self.log.info("Test that a txid not in the wallet cannot be bumped")
+        for method in [rbf_node.bumpfee, rbf_node.psbtbumpfee]:
+            assert_raises_rpc_error(-5, "Invalid or non-wallet transaction id", method, "ff" * 32)
 
         self.clear_mempool()
 
@@ -289,6 +291,14 @@ class BumpFeeTest(BitcoinTestFramework):
         new_change_value = new_tx["decoded"]["vout"][new_change_pos]["value"]
 
         assert_greater_than(change_value, new_change_value)
+
+        self.log.info("Test that original_change_index cannot designate an output without a destination as change")
+        send_res = rbf_node.send(outputs=[{dest_addr: 1}, {"data": "deadbeef"}])
+        assert send_res["complete"]
+        tx = rbf_node.gettransaction(txid=send_res["txid"], verbose=True)
+        data_pos = next(out["n"] for out in tx["decoded"]["vout"] if out["scriptPubKey"]["type"] == "nulldata")
+        assert_raises_rpc_error(-8, "Change position refers to an output that cannot receive change (e.g. OP_RETURN)", rbf_node.bumpfee, send_res["txid"], {"original_change_index": data_pos})
+        assert_raises_rpc_error(-8, "Change position refers to an output that cannot receive change (e.g. OP_RETURN)", rbf_node.psbtbumpfee, send_res["txid"], {"original_change_index": data_pos})
 
 
     def test_single_output(self):
@@ -695,25 +705,6 @@ def test_rebumping(self, rbf_node, dest_address):
     rbf_node.bumpfee(bumped["txid"], fee_rate=NORMAL)
     self.clear_mempool()
 
-
-def test_rebumping_not_replaceable(self, rbf_node, dest_address):
-    self.log.info("Test that re-bumping non-replaceable passes")
-    rbfid = spend_one_input(rbf_node, dest_address)
-
-    def check_sequence(tx, seq_in):
-        tx = rbf_node.getrawtransaction(tx["txid"])
-        tx = rbf_node.decoderawtransaction(tx)
-        seq = [i["sequence"] for i in tx["vin"]]
-        assert_equal(seq, [seq_in])
-
-    bumped = rbf_node.bumpfee(rbfid, fee_rate=ECONOMICAL, replaceable=False)
-    check_sequence(bumped, MAX_SEQUENCE_NONFINAL)
-    bumped = rbf_node.bumpfee(bumped["txid"], {"fee_rate": NORMAL})
-    check_sequence(bumped, MAX_BIP125_RBF_SEQUENCE)
-
-    self.clear_mempool()
-
-
 def test_bumpfee_already_spent(self, rbf_node, dest_address):
     self.log.info('Test that bumping tx with already spent coin fails')
     txid = spend_one_input(rbf_node, dest_address)
@@ -905,7 +896,7 @@ def test_bumpfee_fee_sniping_check(self, rbf_node, peer_node):
     locktime = rbf_node.getblockcount()
     assert_greater_than(locktime, 100)
 
-    # Create a replaceable tx with an explicit locktime 100 blocks below the current height.
+    # Create a tx with an explicit locktime 100 blocks below the current height.
     # Anti-fee-sniping normally sets the locktime to the current height, and occasionally
     # (10% of the time) backdates it by a random 0-99 blocks. A locktime 100 blocks back
     # can't be produced by either, so if the bumped tx has this locktime, we know it was
@@ -915,7 +906,6 @@ def test_bumpfee_fee_sniping_check(self, rbf_node, peer_node):
         outputs=[{dest: 1}],
         options={
             "locktime": locktime - 100,
-            "replaceable": True,
             "subtract_fee_from_outputs": [0],
         },
     )

@@ -62,9 +62,9 @@ std::string EnsureUniqueWalletName(const JSONRPCRequest& request, std::optional<
 
 std::optional<std::string> GetWalletNameFromJSONRPCRequest(const JSONRPCRequest& request)
 {
-    if (request.URI.starts_with(WALLET_ENDPOINT_BASE)) {
+    if (request.client.URI.starts_with(WALLET_ENDPOINT_BASE)) {
         // wallet endpoint was used
-        return UrlDecode(std::string_view{request.URI}.substr(WALLET_ENDPOINT_BASE.size()));
+        return UrlDecode(std::string_view{request.client.URI}.substr(WALLET_ENDPOINT_BASE.size()));
     }
     return std::nullopt;
 }
@@ -168,6 +168,7 @@ RPCErrorCode HandleWalletErrorCode(const WalletErrorCode code)
     switch(code) {
         case WalletErrorCode::UnlockNeeded: return RPC_WALLET_UNLOCK_NEEDED;
         case WalletErrorCode::PassphraseIncorrect: return RPC_WALLET_PASSPHRASE_INCORRECT;
+        case WalletErrorCode::UnknownTransaction: return RPC_INVALID_ADDRESS_OR_KEY;
         case WalletErrorCode::InvalidDescriptor: return RPC_INVALID_ADDRESS_OR_KEY;
         case WalletErrorCode::InvalidParameter: return RPC_INVALID_PARAMETER;
         case WalletErrorCode::MiscError: return RPC_MISC_ERROR;

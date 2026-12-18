@@ -214,8 +214,6 @@ protected:
     int64_t nIndex{-1};
     //! The destination
     CTxDestination address;
-    //! Whether this is from the internal (change output) keypool
-    bool fInternal{false};
 
 public:
     //! Construct a ReserveDestination object. This does NOT reserve an address yet
@@ -446,6 +444,8 @@ private:
     //! Update mempool conflicts for TRUC sibling transactions
     void UpdateTrucSiblingConflicts(const CWalletTx& parent_wtx, const Txid& child_txid, bool add_conflict) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
 
+    util::Expected<void, WalletError> TransactionCanBeBroadcast(const CWalletTx& wtx) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+
 public:
     /**
      * Main wallet lock.
@@ -507,7 +507,7 @@ public:
 
     std::set<Txid> GetTxConflicts(const CWalletTx& wtx) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
 
-    const std::unordered_map<COutPoint, WalletTXO, SaltedOutpointHasher>& GetTXOs() const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet) { AssertLockHeld(cs_wallet); return m_txos; };
+    const std::unordered_map<COutPoint, WalletTXO, SaltedOutpointHasher>& GetTXOs() const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet) { AssertLockHeld(cs_wallet); return m_txos; }
     std::optional<WalletTXO> GetTXO(const COutPoint& outpoint) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
 
     /** Cache outputs that belong to the wallet from a single transaction */
@@ -636,6 +636,8 @@ public:
     /** Return true if all conditions for periodically resending transactions are met. */
     bool ShouldResend() const;
     void ResubmitWalletTransactions(node::TxBroadcast broadcast_method, bool force);
+    util::Expected<void, WalletError> TransactionCanBeBroadcast(const Txid& txid) const;
+    util::Expected<void, WalletError> RebroadcastSingleTransaction(const Txid& txid) EXCLUSIVE_LOCKS_REQUIRED(!cs_wallet);
 
     OutputType TransactionChangeType(const std::optional<OutputType>& change_type, const std::vector<CRecipient>& vecSend) const;
 
@@ -920,21 +922,21 @@ public:
     {
         std::string name{GetName()};
         return name.empty() ? "default wallet" : name;
-    };
+    }
 
     /** Return wallet name for display, like LogName() but translates "default wallet" string. */
     std::string DisplayName() const
     {
         std::string name{GetName()};
         return name.empty() ? _("default wallet") : name;
-    };
+    }
 
     /** Prepends the wallet name in logging output to ease debugging in multi-wallet use cases */
     template <typename... Params>
     void WalletLogPrintf(util::log::FormatString<sizeof...(Params)> wallet_fmt, const Params&... params) const
     {
         LogInfo("[%s] %s", LogName(), tfm::format(wallet_fmt, params...));
-    };
+    }
 
     void LogStats() const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet)
     {
@@ -942,7 +944,7 @@ public:
         WalletLogPrintf("setKeyPool.size() = %u",      GetKeyPoolSize());
         WalletLogPrintf("mapWallet.size() = %u",       mapWallet.size());
         WalletLogPrintf("m_address_book.size() = %u",  m_address_book.size());
-    };
+    }
 
     //! Returns all unique ScriptPubKeyMans in m_internal_spk_managers and m_external_spk_managers
     std::set<ScriptPubKeyMan*> GetActiveScriptPubKeyMans() const;
@@ -984,7 +986,7 @@ public:
         AssertLockHeld(cs_wallet);
         assert(m_last_block_processed_height >= 0);
         return m_last_block_processed_height;
-    };
+    }
     uint256 GetLastBlockHash() const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet)
     {
         AssertLockHeld(cs_wallet);

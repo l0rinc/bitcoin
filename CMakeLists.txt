@@ -1,6 +1,6 @@
-# Copyright (c) 2023-present The Bitcoin Core developers
+# Copyright (c) The Bitcoin Core developers
 # Distributed under the MIT software license, see the accompanying
-# file COPYING or https://opensource.org/license/mit/.
+# file COPYING or https://opensource.org/license/mit.
 
 # Ubuntu 22.04 LTS Jammy Jellyfish, https://wiki.ubuntu.com/Releases, EOSS in June 2027:
 #  - CMake 3.22.1, https://packages.ubuntu.com/jammy/cmake
@@ -488,6 +488,7 @@ else()
   try_append_cxx_flags("-Wall" TARGET warn_interface SKIP_LINK)
 endif()
 try_append_cxx_flags("-Wextra" TARGET warn_interface SKIP_LINK)
+try_append_cxx_flags("-Wextra-semi" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wgnu" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wcovered-switch-default" TARGET warn_interface SKIP_LINK)
 # Some compilers will ignore -Wformat-security without -Wformat, so just combine the two here.
@@ -519,6 +520,7 @@ try_append_cxx_flags("-Wbidi-chars=any" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wundef" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wleading-whitespace=spaces" TARGET warn_interface SKIP_LINK)
 try_append_cxx_flags("-Wtrailing-whitespace=any" TARGET warn_interface SKIP_LINK)
+try_append_cxx_flags("-Wmissing-noreturn" TARGET warn_interface SKIP_LINK)
 
 # Some compilers (gcc) ignore unknown -Wno-* options, but warn about all
 # unknown options if any other warning is produced. Test the -Wfoo case, and

@@ -51,7 +51,7 @@ bool DumpWallet(const ArgsManager& args, WalletDatabase& db, bilingual_str& erro
     struct DumpWalletError {
         bilingual_str message;
     };
-    auto throw_error = [](bilingual_str message) {
+    auto throw_error = [] [[noreturn]] (bilingual_str message) {
         throw DumpWalletError{std::move(message)};
     };
     auto throw_write_error = [&] {
@@ -260,7 +260,7 @@ bool CreateFromDump(const ArgsManager& args, const std::string& name, const fs::
             std::vector<unsigned char> k = ParseHex(key);
             std::vector<unsigned char> v = ParseHex(value);
             if (!batch->Write(std::span{k}, std::span{v})) {
-                error = strprintf(_("Error: Unable to write record to new wallet"));
+                error = _("Error: Unable to write record to new wallet");
                 ret = false;
                 break;
             }
