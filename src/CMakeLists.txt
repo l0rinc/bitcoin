@@ -43,12 +43,16 @@ endif()
 set(IS_SOURCE_TARBALL FALSE)
 # git will expand the next line to "set(IS_SOURCE_TARBALL TRUE)" inside archives:
 #$Format:%nset(IS_SOURCE_TARBALL TRUE)$
+set(build_info_git "")
 if(NOT IS_SOURCE_TARBALL AND PROJECT_IS_TOP_LEVEL)
   find_package(Git QUIET)
+  if(Git_FOUND)
+    set(build_info_git "${GIT_EXECUTABLE}")
+  endif()
 endif()
 add_custom_target(generate_build_info
   BYPRODUCTS ${PROJECT_BINARY_DIR}/src/bitcoin-build-info.h
-  COMMAND ${CMAKE_COMMAND} -DGIT_EXECUTABLE=${GIT_EXECUTABLE} -DBUILD_INFO_HEADER_PATH=${PROJECT_BINARY_DIR}/src/bitcoin-build-info.h -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P ${PROJECT_SOURCE_DIR}/cmake/script/GenerateBuildInfo.cmake
+  COMMAND ${CMAKE_COMMAND} -DGIT_EXECUTABLE=${build_info_git} -DBUILD_INFO_HEADER_PATH=${PROJECT_BINARY_DIR}/src/bitcoin-build-info.h -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P ${PROJECT_SOURCE_DIR}/cmake/script/GenerateBuildInfo.cmake
   COMMENT "Generating bitcoin-build-info.h"
   VERBATIM
 )
