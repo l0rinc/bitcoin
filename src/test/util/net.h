@@ -111,7 +111,7 @@ struct ConnmanTestMsg : public CConnman {
     bool ReceiveMsgFrom(CNode& node, CSerializedNetMsg&& ser_msg) const;
     void FlushSendBuffer(CNode& node) const;
 
-    bool AlreadyConnectedToAddressPublic(const CNetAddr& addr) { return AlreadyConnectedToAddress(addr); };
+    bool AlreadyConnectedToAddressPublic(const CNetAddr& addr) { return AlreadyConnectedToAddress(addr); }
 
     CNode* ConnectNodePublic(PeerManager& peerman, const char* pszDest, ConnectionType conn_type)
         EXCLUSIVE_LOCKS_REQUIRED(!m_unused_i2p_sessions_mutex);
@@ -200,7 +200,7 @@ public:
     bool WaitMany(std::chrono::milliseconds timeout, EventsPerSock& events_per_sock) const override;
 
 private:
-    ZeroSock& operator=(Sock&& other) override;
+    [[noreturn]] ZeroSock& operator=(Sock&& other) override;
 };
 
 /**
@@ -225,7 +225,7 @@ public:
     }
 
 private:
-    StaticContentsSock& operator=(Sock&& other) override;
+    [[noreturn]] StaticContentsSock& operator=(Sock&& other) override;
 
     const std::string m_contents;
     mutable size_t m_consumed{0};
@@ -341,7 +341,7 @@ public:
     bool WaitMany(std::chrono::milliseconds timeout, EventsPerSock& events_per_sock) const override;
 
 private:
-    DynSock& operator=(Sock&&) override;
+    [[noreturn]] DynSock& operator=(Sock&&) override;
 
     std::shared_ptr<Pipes> m_pipes;
     Queue* const m_accept_sockets;
