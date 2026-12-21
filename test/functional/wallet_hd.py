@@ -178,7 +178,7 @@ class WalletHDTest(BitcoinTestFramework):
 
         self.connect_nodes(0, 1)
         self.sync_all()
-        assert_equal(restored.getbalance(), 0)  # TODO: Recover payments made before importing the key.
+        assert_equal(restored.getbalance(), NUM_HD_ADDS)
         restored.unloadwallet()
         node.setmocktime(0)
 
