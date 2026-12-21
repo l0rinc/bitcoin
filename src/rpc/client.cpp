@@ -352,6 +352,8 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "logging", 1, "exclude" },
     { "disconnectnode", 1, "nodeid" },
     { "getopenrpcinfo", 0, "show_hidden" },
+    { "addhdkey", 0, "hdkey", ParamFormat::STRING },
+    { "addhdkey", 1, "bip39_passphrase", ParamFormat::STRING },
     { "gethdkeys", 0, "active_only" },
     { "gethdkeys", 0, "options" },
     { "gethdkeys", 0, "private" },
