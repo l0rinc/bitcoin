@@ -34,6 +34,7 @@ class WalletHDTest(BitcoinTestFramework):
         assert_equal(len(wallet.gethdkeys()), 1)
 
         wallet.addhdkey()
+        assert wallet.getwalletinfo()["birthtime"] > 0
         xpub_info = wallet.gethdkeys()
         assert_equal(len(xpub_info), 2)
         for x in xpub_info:
@@ -164,8 +165,23 @@ class WalletHDTest(BitcoinTestFramework):
             self.nodes[1].wallets_path / self.default_wallet_name / self.wallet_data_filename
         )
         self.start_node(1)
+
+        self.log.info("Restore the HD key before syncing older blocks")
+        node = self.nodes[1]
+        xprv = node.gethdkeys(private=True)[0]["xprv"]
+        node.setmocktime(self.nodes[0].getblockchaininfo()["time"] + 24 * 60 * 60)
+        node.createwallet("restored", blank=True)
+        restored = node.get_wallet_rpc("restored")
+        xpub = restored.addhdkey(xprv)["xpub"]
+        restored.createwalletdescriptor("bech32", hdkey=xpub)
+        restored.keypoolrefill(NUM_HD_ADDS + 1)  # Payments start at address index 1.
+
         self.connect_nodes(0, 1)
         self.sync_all()
+        assert_equal(restored.getbalance(), 0)  # TODO: Recover payments made before importing the key.
+        restored.unloadwallet()
+        node.setmocktime(0)
+
         # Wallet automatically scans blocks older than key on startup
         assert_equal(self.nodes[1].getbalance(), NUM_HD_ADDS + 1)
         out = self.nodes[1].rescanblockchain(0, 1)
