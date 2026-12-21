@@ -138,6 +138,30 @@ class WalletHDTest(BitcoinTestFramework):
         assert_raises_rpc_error(-4, error, other.addhdkey, mnemonic)
         assert_equal(other.getnewaddress(address_type="bech32"), "bcrt1qt9t52rljgnerurv6k49p20sl4cm2tvcxvspk3p")
 
+    def test_createmnemonic(self):
+        self.log.info("Test createmnemonic")
+        node = self.nodes[0]
+        # Shorten and extend SeedSigner's 99-roll example. The expected words come from Coldcard's rolls12.py and rolls.py.
+        rolls = "655152231316521321611331544441236164664431121534415633526456254462245546236542364246312613322234612"
+        assert_equal(node.createmnemonic(rolls[:98]), {"mnemonic": "wear patrol health hour census cabin report program cigar crowd normal assist"})
+        assert_equal(node.createmnemonic(rolls + "6"), {"mnemonic": "pass arrest shaft flee payment chief ski destroy define afraid typical expect empty undo gospel age vast brush reason fiscal ring vehicle know bonus"})
+
+        for invalid in ["", rolls[:49], rolls + "66"]:
+            assert_raises_rpc_error(-8, f"Expected 50 to 100 dice rolls, got {len(invalid)} characters", node.createmnemonic, invalid)
+        for invalid in ["0" * 50, "7" * 99, rolls[:49] + " "]:
+            assert_raises_rpc_error(-8, "Dice rolls must contain only digits from 1 to 6", node.createmnemonic, invalid)
+
+        # Changing the last roll raises chi-square from 59.8 to 60 without changing the most frequent face.
+        skewed = "1" * 16 + "2" * 7 + "3" * 6 + "4" * 6 + "5" * 6 + "6" * 2 + "1" * 16
+        node.createmnemonic(skewed + "3")
+        for uneven in ["6" * 50, skewed + "2"]:
+            assert_raises_rpc_error(-8, "Dice rolls are unusually uneven. Start over with a fresh set of rolls.", node.createmnemonic, uneven)
+
+        # With 21 sixes, the last two sequences of 20 rolls overlap.
+        node.createmnemonic(rolls[:30] + "6" * 20)
+        for repeated in ["123456" * 8 + "12", rolls[:50] + rolls[10:30], rolls[:30] + "6" * 21]:
+            assert_raises_rpc_error(-8, "A sequence of 20 dice rolls repeats. Start over with a fresh set of rolls.", node.createmnemonic, repeated)
+
     def run_test(self):
         # Make sure we use hd, keep masterkeyid
         hd_fingerprint = self.nodes[1].getaddressinfo(self.nodes[1].getnewaddress())['hdmasterfingerprint']
@@ -243,6 +267,7 @@ class WalletHDTest(BitcoinTestFramework):
         self.test_addhdkey()
         self.test_addhdkey_noprivs()
         self.test_addhdkey_locked()
+        self.test_createmnemonic()
 
 if __name__ == '__main__':
     WalletHDTest(__file__).main()

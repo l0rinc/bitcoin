@@ -147,6 +147,22 @@ Record the address type and account (`bech32`, BIP 84, account 0) with your word
 
 Fresh words need no rescan. Core cannot tell whether the words have been used before. If you recreate this wallet from the words later, rescan the blocks containing its payments after syncing. Core does not discover other accounts or custom paths, so a matching address alone cannot confirm a complete recovery.
 
+### 1.8 Creating a Wallet From Dice Rolls
+
+Roll a fair six-sided die in private. Use 50 to 98 rolls for a 12-word mnemonic and 99 or 100 rolls for a 24-word mnemonic. The rolls are the only source of randomness. Keep them as secret as the words.
+
+On a trusted offline computer, type the results in order on one line without separators, followed by Enter and Ctrl-D:
+
+```
+$ bitcoin-cli -stdin createmnemonic
+```
+
+`createmnemonic` rejects extremely uneven face counts and any sequence of 20 rolls that appears twice. These checks cannot establish that the rolls were random. If the RPC rejects the rolls as suspicious, start over with a fresh set of rolls. Do not edit individual digits to pass the checks.
+
+Check the word count, write the words down and [set up a new wallet](#17-setting-up-a-new-wallet-from-bip-39-words) from the written copy. These steps work offline.
+
+To check the conversion against another implementation, use a separate set of 50 or 99 test rolls. Choose the same word count and a dice-only mode that hashes all the digits with SHA256. Wallets that mix in device randomness will give different words.
+
 ## Wallet Passphrase
 
 Understanding wallet security is crucial for safely storing your Bitcoin. A key aspect is the wallet passphrase, used for encryption. Let's explore its nuances, role, encryption process, and limitations.

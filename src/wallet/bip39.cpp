@@ -7,6 +7,7 @@
 #include <crypto/hmac_sha512.h>
 #include <crypto/sha256.h>
 #include <span.h>
+#include <tinyformat.h>
 #include <util/check.h>
 #include <util/strencodings.h>
 #include <wallet/crypter.h>
@@ -221,6 +222,39 @@ std::string EncodeMnemonic(std::span<const unsigned char> entropy)
         mnemonic += ENGLISH_WORDS[index];
     }, bytes.begin(), bytes.end());
     return mnemonic;
+}
+
+util::Expected<std::string, std::string> MnemonicFromDice(std::string_view rolls)
+{
+    const auto n{rolls.size()};
+    if (n < 50 || n > 100) {
+        return util::Unexpected{strprintf("Expected 50 to 100 dice rolls, got %d characters", n)};
+    }
+    std::array<unsigned, 6> counts{};
+    for (char roll : rolls) {
+        if (roll < '1' || roll > '6') return util::Unexpected{"Dice rolls must contain only digits from 1 to 6"};
+        ++counts[roll - '1'];
+    }
+
+    // Pearson's chi-square for six equally likely faces is 6 * sum(count^2) / n - n.
+    // A cutoff of 60 rejects fewer than one in a billion fair sequences of these lengths.
+    unsigned sum_squares{0};
+    for (unsigned count : counts) sum_squares += count * count;
+    if (6 * sum_squares >= n * (n + 60)) {
+        return util::Unexpected{"Dice rolls are unusually uneven. Start over with a fresh set of rolls."};
+    }
+    // A repeating pattern like 123456 can have perfectly balanced counts.
+    constexpr size_t WINDOW{20};
+    for (size_t i{0}; i + WINDOW < n; ++i) {
+        if (rolls.find(rolls.substr(i, WINDOW), i + 1) != std::string_view::npos) {
+            return util::Unexpected{"A sequence of 20 dice rolls repeats. Start over with a fresh set of rolls."};
+        }
+    }
+
+    CKeyingMaterial hash(CSHA256::OUTPUT_SIZE);
+    CSHA256{}.Write(UCharCast(rolls.data()), n).Finalize(hash.data());
+    if (n < 99) hash.resize(16);
+    return EncodeMnemonic(hash);
 }
 
 util::Expected<CExtKey, std::string> DecodeMnemonic(std::string_view mnemonic, std::string_view passphrase)

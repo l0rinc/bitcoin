@@ -53,6 +53,26 @@ BOOST_AUTO_TEST_CASE(official_vectors)
     }
 }
 
+BOOST_AUTO_TEST_CASE(dice_vectors)
+{
+    // SeedSigner's 12- and 24-word examples.
+    // https://github.com/SeedSigner/seedsigner/blob/cffdf248151ed1b7fc1984c5ee3aa198db756e3c/docs/dice_verification.md
+    BOOST_CHECK_EQUAL(MnemonicFromDice("65515223131652132161133154444123616466443112153441").value(),
+                      "hole luggage safe present express tragic orbit shed switch metal identify path");
+    BOOST_CHECK_EQUAL(MnemonicFromDice("655152231316521321611331544441236164664431121534415633526456254462245546236542364246312613322234612").value(),
+                      "eyebrow obvious such suggest poet seven breeze blame virtual frown dynamic donor harsh pigeon express broccoli easy apology scatter force recipe shadow claim radio");
+
+    // Krux's GOOD_ROLLS_SEQUENCE converted from zero-based button indices to die faces. Words from Coldcard's rolls12.py.
+    // https://github.com/selfcustody/krux/blob/eeef77de16c8f811e1f19595039cbcc135d624a2/tests/pages/new_mnemonic/test_dice_rolls.py
+    BOOST_CHECK_EQUAL(MnemonicFromDice("25631435566616343636163254164521414665325265631441").value(),
+                      "inside eternal distance peanut paddle glimpse giraffe fragile deposit special keen nest");
+
+    // Coldcard Q, Coldcard MK4 and SeedSigner, verified by Andreas Schjønhaug.
+    // https://schjonhaug.dev/articles/why-dice-only-coldcard-seeds-were-unaffected-by-the-rng-bug/
+    BOOST_CHECK_EQUAL(MnemonicFromDice("133363436436436415622614221225242212144161454643266122155666664444633643543353132626522332412313253").value(),
+                      "wrist tired novel fetch woman whisper jealous black average crawl task helmet negative wrong foster dry chronic ordinary chase typical recipe sunset draw victory");
+}
+
 BOOST_AUTO_TEST_CASE(invalid_mnemonics)
 {
     const auto error{[](const std::string& mnemonic, const std::string& passphrase = "") { return DecodeMnemonic(mnemonic, passphrase).error(); }};

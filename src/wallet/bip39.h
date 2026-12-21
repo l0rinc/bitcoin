@@ -16,6 +16,9 @@ namespace wallet {
 /** Encode 16 or 32 bytes of entropy as a 12- or 24-word English BIP 39 mnemonic. */
 std::string EncodeMnemonic(std::span<const unsigned char> entropy);
 
+/** Convert 50 to 100 six-sided die rolls to a mnemonic, or return why the rolls were rejected. */
+util::Expected<std::string, std::string> MnemonicFromDice(std::string_view rolls);
+
 /** Derive the BIP 32 master key of a 12- or 24-word English BIP 39 mnemonic. */
 util::Expected<CExtKey, std::string> DecodeMnemonic(std::string_view mnemonic, std::string_view passphrase);
 } // namespace wallet

@@ -911,6 +911,38 @@ RPCMethod addhdkey()
     };
 }
 
+static RPCMethod createmnemonic()
+{
+    return RPCMethod{
+        "createmnemonic",
+        "Convert dice rolls to an English BIP 39 mnemonic that can be imported with 'addhdkey'.\n"
+        "Use a fair die in private. The rolls are the only source of randomness. Keep them as secret as the mnemonic.\n"
+        "The entropy is the SHA256 hash of all the rolls as text. For 12 words, only the first 128 bits are used.\n"
+        "The RPC rejects extreme imbalances and repeated sequences of 20 rolls. It cannot verify randomness.\n",
+        {
+            {"dice_rolls", RPCArg::Type::STR, RPCArg::Optional::NO, "The results of rolling a six-sided die, as digits from 1 to 6 without separators. 50 to 98 rolls return 12 words and 99 or 100 rolls return 24 words."},
+        },
+        RPCResult{
+            RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR, "mnemonic", "The BIP 39 mnemonic to write down"},
+            },
+        },
+        RPCExamples{
+            HelpExampleCli("-stdin createmnemonic", "") + HelpExampleRpc("createmnemonic", R"("rolls")")
+        },
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+        {
+            auto mnemonic{MnemonicFromDice(self.Arg<std::string_view>("dice_rolls"))};
+            if (!mnemonic) throw JSONRPCError(RPC_INVALID_PARAMETER, mnemonic.error());
+
+            UniValue response(UniValue::VOBJ);
+            response.pushKV("mnemonic", std::move(*mnemonic));
+            return response;
+        },
+    };
+}
+
 static RPCMethod exportwatchonlywallet()
 {
     return RPCMethod{"exportwatchonlywallet",
@@ -1144,6 +1176,7 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &backupwallet},
         {"wallet", &bumpfee},
         {"wallet", &psbtbumpfee},
+        {"wallet", &createmnemonic},
         {"wallet", &createwallet},
         {"wallet", &createwalletdescriptor},
         {"wallet", &derivehdkey},
