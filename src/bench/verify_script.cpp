@@ -12,6 +12,7 @@
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <script/script_error.h>
+#include <script/sigcache.h>
 #include <script/sign.h>
 #include <script/signingprovider.h>
 #include <script/verify_flags.h>
@@ -21,6 +22,7 @@
 #include <util/check.h>
 #include <util/translation.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <map>
 #include <span>
@@ -30,6 +32,7 @@ enum class ScriptType {
     P2WPKH, // segwitv0, witness-pubkey-hash (ECDSA signature)
     P2TR_KeyPath, // segwitv1, taproot key-path spend (Schnorr signature)
     P2TR_ScriptPath, // segwitv1, taproot script-path spend (Tapscript leaf with a single OP_CHECKSIG)
+    P2TR_RepeatedSig, // like P2TR_ScriptPath, but checking the same signature twice
 };
 
 static size_t ExpectedWitnessStackSize(ScriptType script_type)
@@ -38,6 +41,7 @@ static size_t ExpectedWitnessStackSize(ScriptType script_type)
     case ScriptType::P2WPKH: return 2; // [pubkey, signature]
     case ScriptType::P2TR_KeyPath: return 1; // [signature]
     case ScriptType::P2TR_ScriptPath: return 3; // [signature, tapscript, control block]
+    case ScriptType::P2TR_RepeatedSig: return 4; // [signature, signature, tapscript, control block]
     } // no default case, so the compiler can warn about missing cases
     AssertUnreachable();
 }
@@ -64,8 +68,12 @@ static void VerifyScriptBench(benchmark::Bench& bench, ScriptType script_type)
         case ScriptType::P2WPKH: return WitnessV0KeyHash(pubkey);
         case ScriptType::P2TR_KeyPath: return WitnessV1Taproot(xonly_pubkey);
         case ScriptType::P2TR_ScriptPath:
+        case ScriptType::P2TR_RepeatedSig:
+            CScript script;
+            if (script_type == ScriptType::P2TR_RepeatedSig) script << ToByteVector(xonly_pubkey) << OP_CHECKSIGVERIFY;
+            script << ToByteVector(xonly_pubkey) << OP_CHECKSIG;
             TaprootBuilder builder;
-            builder.Add(0, CScript() << ToByteVector(xonly_pubkey) << OP_CHECKSIG, TAPROOT_LEAF_TAPSCRIPT);
+            builder.Add(0, script, TAPROOT_LEAF_TAPSCRIPT);
             builder.Finalize(XOnlyPubKey::NUMS_H); // effectively unspendable key-path
             const auto output{builder.GetOutput()};
             keystore.tr_trees.emplace(output, builder);
@@ -86,9 +94,15 @@ static void VerifyScriptBench(benchmark::Bench& bench, ScriptType script_type)
         bool complete = SignTransaction(txSpend, &keystore, coins, {.sighash_type = SIGHASH_ALL}, input_errors);
         assert(complete);
         // Weak sanity check on witness data to ensure we produced the intended spending type
-        assert(txSpend.vin[0].scriptWitness.size() == ExpectedWitnessStackSize(script_type));
+        const auto& witness{txSpend.vin[0].scriptWitness};
+        assert(witness.size() == ExpectedWitnessStackSize(script_type));
+        assert(script_type != ScriptType::P2TR_RepeatedSig || std::ranges::equal(witness[0], witness[1]));
         txdata.Init(txSpend, /*spent_outputs=*/{txCredit.vout[0]});
     }
+
+    // Use the same checker as block validation, without a hit in the shared cache
+    const CTransaction tx{txSpend};
+    SignatureCache signature_cache{/*max_size_bytes=*/0};
 
     // Benchmark.
     bench.unit("script").run([&] {
@@ -98,7 +112,7 @@ static void VerifyScriptBench(benchmark::Bench& bench, ScriptType script_type)
             txCredit.vout[0].scriptPubKey,
             &txSpend.vin[0].scriptWitness,
             STANDARD_SCRIPT_VERIFY_FLAGS,
-            MutableTransactionSignatureChecker(&txSpend, 0, txCredit.vout[0].nValue, txdata, MissingDataBehavior::ASSERT_FAIL),
+            CachingTransactionSignatureChecker(&tx, 0, txCredit.vout[0].nValue, /*storeIn=*/false, signature_cache, txdata),
             &err);
         assert(err == SCRIPT_ERR_OK);
         assert(success);
@@ -108,6 +122,7 @@ static void VerifyScriptBench(benchmark::Bench& bench, ScriptType script_type)
 static void VerifyScriptP2WPKH(benchmark::Bench& bench) { VerifyScriptBench(bench, ScriptType::P2WPKH); }
 static void VerifyScriptP2TR_KeyPath(benchmark::Bench& bench) { VerifyScriptBench(bench, ScriptType::P2TR_KeyPath); }
 static void VerifyScriptP2TR_ScriptPath(benchmark::Bench& bench) { VerifyScriptBench(bench, ScriptType::P2TR_ScriptPath); }
+static void VerifyScriptP2TR_RepeatedSig(benchmark::Bench& bench) { VerifyScriptBench(bench, ScriptType::P2TR_RepeatedSig); }
 
 static void VerifyNestedIfScript(benchmark::Bench& bench)
 {
@@ -134,4 +149,5 @@ static void VerifyNestedIfScript(benchmark::Bench& bench)
 BENCHMARK(VerifyScriptP2WPKH);
 BENCHMARK(VerifyScriptP2TR_KeyPath);
 BENCHMARK(VerifyScriptP2TR_ScriptPath);
+BENCHMARK(VerifyScriptP2TR_RepeatedSig);
 BENCHMARK(VerifyNestedIfScript);

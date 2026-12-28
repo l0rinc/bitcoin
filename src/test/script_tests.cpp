@@ -33,6 +33,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <ios>
@@ -1649,6 +1650,49 @@ BOOST_AUTO_TEST_CASE(script_HasValidOps)
     BOOST_CHECK(!script.HasValidOps());
     script = ToScript("88acc0"_hex); // Script with undefined opcode
     BOOST_CHECK(!script.HasValidOps());
+}
+
+BOOST_AUTO_TEST_CASE(sigcache_repeated_schnorr)
+{
+    const CKey key{GenerateRandomKey()};
+    const XOnlyPubKey pubkey{key.GetPubKey()};
+    std::array<uint8_t, 64> sig, other_sig;
+    BOOST_REQUIRE(key.SignSchnorr(uint256::ONE, sig, /*merkle_root=*/nullptr, /*aux=*/uint256::ZERO));
+    BOOST_REQUIRE(key.SignSchnorr(uint256{2}, other_sig, /*merkle_root=*/nullptr, /*aux=*/uint256::ZERO));
+
+    PrecomputedTransactionData txdata;
+    for (const bool store : {false, true}) {
+        SignatureCache signature_cache{/*max_size_bytes=*/0};
+        const auto make_checker{[&] {
+            return CachingTransactionSignatureChecker{/*txToIn=*/nullptr, 0, 0, store, signature_cache, txdata};
+        }};
+        const auto checker{make_checker()};
+
+        // A failure isn't cached
+        BOOST_CHECK(!checker.VerifySchnorrSignature(sig, pubkey, uint256::ZERO));
+        BOOST_CHECK(!checker.VerifySchnorrSignature(sig, pubkey, uint256::ZERO));
+
+        uint256 entry;
+        signature_cache.ComputeEntrySchnorr(entry, uint256::ONE, sig, pubkey);
+        BOOST_REQUIRE(checker.VerifySchnorrSignature(sig, pubkey, uint256::ONE));
+        BOOST_REQUIRE_EQUAL(signature_cache.Get(entry, /*erase=*/true), store);
+        if (store) {
+            // Evict the first entry so the shared cache can't hide a local miss
+            for (int i{0}; i < 128 && signature_cache.Get(entry, /*erase=*/false); ++i) {
+                signature_cache.Set(m_rng.rand256());
+            }
+            BOOST_REQUIRE(!signature_cache.Get(entry, /*erase=*/false));
+        }
+
+        // A different valid signature must not displace the first one
+        BOOST_REQUIRE(checker.VerifySchnorrSignature(other_sig, pubkey, uint256{2}));
+        BOOST_CHECK(checker.VerifySchnorrSignature(sig, pubkey, uint256::ONE));
+        BOOST_CHECK(!signature_cache.Get(entry, /*erase=*/false));
+
+        // Only a fresh checker with storage enabled should put it back
+        BOOST_CHECK(make_checker().VerifySchnorrSignature(sig, pubkey, uint256::ONE));
+        BOOST_CHECK_EQUAL(signature_cache.Get(entry, /*erase=*/false), store);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)

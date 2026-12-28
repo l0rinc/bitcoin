@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <shared_mutex>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
 class CPubKey;
@@ -64,8 +65,13 @@ public:
 class CachingTransactionSignatureChecker : public TransactionSignatureChecker
 {
 private:
+    //! Keep new results beyond this input so block validation can reuse mempool checks
     bool store;
+    //! Shared ECDSA and Schnorr results, available even when store is false
     SignatureCache& m_signature_cache;
+    //! Block connection can reuse Schnorr checks within this input without writing to the shared cache.
+    //! ComputeEntrySchnorr already salts the keys used by BlockHasher.
+    mutable std::unordered_set<uint256, BlockHasher> m_verified_schnorr;
 
 public:
     CachingTransactionSignatureChecker(const CTransaction* txToIn, unsigned int nInIn, const CAmount& amountIn, bool storeIn, SignatureCache& signature_cache, PrecomputedTransactionData& txdataIn) : TransactionSignatureChecker(txToIn, nInIn, amountIn, txdataIn, MissingDataBehavior::ASSERT_FAIL), store(storeIn), m_signature_cache(signature_cache)  {}
