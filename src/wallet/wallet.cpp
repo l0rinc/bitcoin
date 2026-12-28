@@ -3656,7 +3656,8 @@ util::Expected<CExtPubKey, WalletError> CWallet::AddHDKey(const std::optional<CE
             _("Invalid HD key")
         }};
     }
-    WalletDescriptor w_desc(std::move(descs.at(0)), GetTime(), /*range_start=*/0, /*range_end=*/0, /*next_index=*/0);
+    // A provided key may already have transactions in blocks that are not connected yet
+    WalletDescriptor w_desc(std::move(descs.at(0)), /*creation_time=*/key ? 0 : GetTime(), /*range_start=*/0, /*range_end=*/0, /*next_index=*/0);
 
     if (GetDescriptorScriptPubKeyMan(w_desc) != nullptr) {
         return util::Unexpected{WalletError{
