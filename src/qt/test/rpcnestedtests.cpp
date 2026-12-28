@@ -87,6 +87,8 @@ void RPCNestedTests::rpcNestedTests()
 
     RPCConsole::RPCParseCommandLine(nullptr, result, "addhdkey abc", /*fExecute=*/false, &filtered);
     QVERIFY(filtered == "addhdkey(…)");
+    RPCConsole::RPCParseCommandLine(nullptr, result, "createmnemonic 123456", false, &filtered);
+    QVERIFY(filtered == "createmnemonic(…)");
     RPCConsole::RPCParseCommandLine(nullptr, result, "createwallet test true", false, &filtered);
     QVERIFY(filtered == "createwallet(…)");
     RPCConsole::RPCParseCommandLine(nullptr, result, "createwalletdescriptor abc", false, &filtered);

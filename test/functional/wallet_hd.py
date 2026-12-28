@@ -46,8 +46,10 @@ class WalletHDTest(BitcoinTestFramework):
         imp_xpub = imp_xpub_info["xpub"]
         imp_xprv = imp_xpub_info["xprv"]
 
-        assert_raises_rpc_error(-5, "Extended public key (xpub) provided, but extended private key (xprv) is required", wallet.addhdkey, imp_xpub)
+        for xpub in [imp_xpub, f" {imp_xpub} "]:
+            assert_raises_rpc_error(-5, "Extended public key (xpub) provided, but extended private key (xprv) is required", wallet.addhdkey, xpub)
         assert_raises_rpc_error(-5, "Could not parse HD key", wallet.addhdkey, "not_an_extended_key")
+        assert_raises_rpc_error(-8, "bip39_passphrase requires a BIP 39 mnemonic", wallet.addhdkey, imp_xprv, "")
         add_res = wallet.addhdkey(imp_xprv)
         expected_unused_desc = descsum_create(f"unused({imp_xpub})")
         assert_equal(add_res["xpub"], imp_xpub)
@@ -68,7 +70,7 @@ class WalletHDTest(BitcoinTestFramework):
         else:
             assert False, "Added HD key's descriptor was not found in wallet"
 
-        assert_raises_rpc_error(-4, "HD key already exists", wallet.addhdkey, imp_xprv)
+        assert_raises_rpc_error(-4, "HD key already exists", wallet.addhdkey, f" {imp_xprv} ")
 
     def test_addhdkey_noprivs(self):
         self.log.info("Test addhdkey is not available for wallets without privkeys")
@@ -86,6 +88,79 @@ class WalletHDTest(BitcoinTestFramework):
         wallet.walletpassphrase("passphrase", 100)
         add_res = wallet.addhdkey()
         assert "xpub" in add_res
+
+    def test_addhdkey_mnemonic(self, address, txid):
+        self.log.info("Test addhdkey with a BIP 39 mnemonic")
+        mnemonic = "abandon " * 11 + "about"
+        node = self.nodes[0]
+        error = "BIP 39 mnemonic import requires an encrypted wallet with no keys or descriptors"
+        node.createwallet("unencrypted", blank=True)
+        unencrypted = node.get_wallet_rpc("unencrypted")
+        assert_raises_rpc_error(-4, error, unencrypted.addhdkey, mnemonic)
+        assert_equal(unencrypted.gethdkeys(), [])
+
+        node.createwallet("mnemonic", blank=True, passphrase="wallet password")
+        wallet = node.get_wallet_rpc("mnemonic")
+        assert_raises_rpc_error(-13, "Please enter the wallet passphrase with walletpassphrase first", wallet.addhdkey, mnemonic)
+        wallet.walletpassphrase("wallet password", 600)
+
+        # Valid BIP 39 checksums for all-zero entropy at the unsupported lengths.
+        for count, last in [(15, "address"), (18, "agent"), (21, "admit")]:
+            assert_raises_rpc_error(-5, "BIP 39 mnemonic must have 12 or 24 words", wallet.addhdkey, "abandon " * (count - 1) + last)
+        assert_raises_rpc_error(-5, "BIP 39 mnemonic must have", wallet.addhdkey, mnemonic + " ")
+        assert_raises_rpc_error(-5, "BIP 39 mnemonic checksum mismatch", wallet.addhdkey, mnemonic.replace("about", "abandon"))
+        assert_raises_rpc_error(-8, "bip39_passphrase requires a BIP 39 mnemonic", wallet.addhdkey, bip39_passphrase="TREZOR")
+        assert_equal(wallet.gethdkeys(), [])
+
+        xpub = wallet.addhdkey(mnemonic)["xpub"]
+        # Even an unused key makes this wallet unsuitable for a second mnemonic.
+        passphrase = "correct=horse"
+        assert_raises_rpc_error(-4, error, wallet.addhdkey, mnemonic, passphrase)
+        assert_equal([key["xpub"] for key in wallet.gethdkeys()], [xpub])
+
+        wallet.createwalletdescriptor("bech32", hdkey=xpub)
+        assert_equal(wallet.getnewaddress(address_type="bech32"), address)
+        assert_equal(wallet.getrawchangeaddress(), "bcrt1q9u62588spffmq4dzjxsr5l297znf3z6jkgnhsw")
+        assert_equal(wallet.getbalance(), 0)
+        wallet.rescanblockchain()
+        assert_equal(wallet.gettransaction(txid)["amount"], 1)
+
+        mnemonic = "abandon " * 23 + "art"
+        node.createwallet("mnemonic_passphrase", blank=True, passphrase="wallet password")
+        other = node.get_wallet_rpc("mnemonic_passphrase")
+        other.walletpassphrase("wallet password", 600)
+        if self.is_cli_compiled():
+            cli = node.cli("-rpcwallet=mnemonic_passphrase", "-named", "-stdin", input=f"{mnemonic}\n{passphrase}\n")
+            xpub = cli.addhdkey()["xpub"]
+        else:
+            xpub = other.addhdkey(mnemonic, passphrase)["xpub"]
+        other.createwalletdescriptor("bech32", hdkey=xpub)
+        assert_raises_rpc_error(-4, error, other.addhdkey, mnemonic)
+        assert_equal(other.getnewaddress(address_type="bech32"), "bcrt1qt9t52rljgnerurv6k49p20sl4cm2tvcxvspk3p")
+
+    def test_createmnemonic(self):
+        self.log.info("Test createmnemonic")
+        node = self.nodes[0]
+        # Shorten and extend SeedSigner's 99-roll example. The expected words come from Coldcard's rolls12.py and rolls.py.
+        rolls = "655152231316521321611331544441236164664431121534415633526456254462245546236542364246312613322234612"
+        assert_equal(node.createmnemonic(rolls[:98]), {"mnemonic": "wear patrol health hour census cabin report program cigar crowd normal assist"})
+        assert_equal(node.createmnemonic(rolls + "6"), {"mnemonic": "pass arrest shaft flee payment chief ski destroy define afraid typical expect empty undo gospel age vast brush reason fiscal ring vehicle know bonus"})
+
+        for invalid in ["", rolls[:49], rolls + "66"]:
+            assert_raises_rpc_error(-8, f"Expected 50 to 100 dice rolls, got {len(invalid)} characters", node.createmnemonic, invalid)
+        for invalid in ["0" * 50, "7" * 99, rolls[:49] + " "]:
+            assert_raises_rpc_error(-8, "Dice rolls must contain only digits from 1 to 6", node.createmnemonic, invalid)
+
+        # Changing the last roll raises chi-square from 59.8 to 60 without changing the most frequent face.
+        skewed = "1" * 16 + "2" * 7 + "3" * 6 + "4" * 6 + "5" * 6 + "6" * 2 + "1" * 16
+        node.createmnemonic(skewed + "3")
+        for uneven in ["6" * 50, skewed + "2"]:
+            assert_raises_rpc_error(-8, "Dice rolls are unusually uneven. Start over with a fresh set of rolls.", node.createmnemonic, uneven)
+
+        # With 21 sixes, the last two sequences of 20 rolls overlap.
+        node.createmnemonic(rolls[:30] + "6" * 20)
+        for repeated in ["123456" * 8 + "12", rolls[:50] + rolls[10:30], rolls[:30] + "6" * 21]:
+            assert_raises_rpc_error(-8, "A sequence of 20 dice rolls repeats. Start over with a fresh set of rolls.", node.createmnemonic, repeated)
 
     def run_test(self):
         # Make sure we use hd, keep masterkeyid
@@ -176,8 +251,9 @@ class WalletHDTest(BitcoinTestFramework):
         assert_equal(out['stop_height'], self.nodes[1].getblockcount())
         assert_equal(self.nodes[1].getbalance(), NUM_HD_ADDS + 1)
 
-        # send a tx and make sure its using the internal chain for the changeoutput
-        txid = self.nodes[1].sendtoaddress(self.nodes[0].getnewaddress(), 1)
+        # Check that change uses the internal chain, then recover the payment from the mnemonic.
+        mnemonic_address = "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk"
+        txid = self.nodes[1].sendtoaddress(mnemonic_address, 1)
         outs = self.nodes[1].gettransaction(txid=txid, verbose=True)['decoded']['vout']
         keypath = ""
         for out in outs:
@@ -186,9 +262,12 @@ class WalletHDTest(BitcoinTestFramework):
 
         assert_equal(keypath[0:14], "m/84h/1h/0h/1/")
 
+        self.generate(self.nodes[1], 1)
+        self.test_addhdkey_mnemonic(mnemonic_address, txid)
         self.test_addhdkey()
         self.test_addhdkey_noprivs()
         self.test_addhdkey_locked()
+        self.test_createmnemonic()
 
 if __name__ == '__main__':
     WalletHDTest(__file__).main()

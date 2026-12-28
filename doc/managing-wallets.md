@@ -116,6 +116,53 @@ $ bitcoin-cli -rpcwallet="restored-wallet" getwalletinfo
 
 The restored wallet can also be loaded in the GUI via `File` ->`Open wallet`.
 
+### 1.7 Setting Up a New Wallet From BIP 39 Words
+
+This first version supports 12 or 24 lowercase English words. Start with a new mnemonic and a blank, encrypted wallet. The wallet must have no keys or descriptors, since existing descriptors could give you addresses unrelated to the words.
+
+Use `bitcoin-cli` on a trusted computer. The inputs to `-stdin` stay out of shell history but are visible on screen.
+
+```
+$ bitcoin-cli -named -stdin createwallet wallet_name="wallet-02" blank=true load_on_startup=true
+```
+
+Type `passphrase=` followed by a new wallet encryption passphrase. Press Enter and Ctrl-D (Ctrl-Z and Enter on Windows). Unlock the wallet with the same passphrase, then enter your written words.
+
+```
+$ bitcoin-cli -rpcwallet="wallet-02" -nonamed -stdinwalletpassphrase walletpassphrase 600
+$ bitcoin-cli -rpcwallet="wallet-02" -nonamed -stdin addhdkey
+```
+
+Type the words on one line separated by single spaces. If you chose an optional ASCII BIP 39 passphrase, enter it on the second line. Finish with Enter and Ctrl-D as above. Keep `-nonamed` so `bitcoin rpc` treats a prefix such as `bip39_passphrase=` literally.
+
+The BIP 39 passphrase is separate from wallet encryption. A typo gives you a different key without an error. The wallet stores only the derived key, so keep a secure backup of any BIP 39 passphrase you use.
+
+Use the returned `xpub` to set up standard native SegWit receiving and change addresses. You do not need to write a descriptor.
+
+```
+$ bitcoin-cli -rpcwallet="wallet-02" -named createwalletdescriptor type=bech32 hdkey="xpub..."
+```
+
+Record the address type and account (`bech32`, BIP 84, account 0) with your words and [back up the wallet](#14-backing-up-the-wallet).
+
+Fresh words need no rescan. Core cannot tell whether the words have been used before. If you recreate this wallet from the words later, rescan the blocks containing its payments after syncing. Core does not discover other accounts or custom paths, so a matching address alone cannot confirm a complete recovery.
+
+### 1.8 Creating a Wallet From Dice Rolls
+
+Roll a fair six-sided die in private. Use 50 to 98 rolls for a 12-word mnemonic and 99 or 100 rolls for a 24-word mnemonic. The rolls are the only source of randomness. Keep them as secret as the words.
+
+On a trusted offline computer, type the results in order on one line without separators, followed by Enter and Ctrl-D:
+
+```
+$ bitcoin-cli -stdin createmnemonic
+```
+
+`createmnemonic` rejects extremely uneven face counts and any sequence of 20 rolls that appears twice. These checks cannot establish that the rolls were random. If the RPC rejects the rolls as suspicious, start over with a fresh set of rolls. Do not edit individual digits to pass the checks.
+
+Check the word count, write the words down and [set up a new wallet](#17-setting-up-a-new-wallet-from-bip-39-words) from the written copy. These steps work offline.
+
+To check the conversion against another implementation, use a separate set of 50 or 99 test rolls. Choose the same word count and a dice-only mode that hashes all the digits with SHA256. Wallets that mix in device randomness will give different words.
+
 ## Wallet Passphrase
 
 Understanding wallet security is crucial for safely storing your Bitcoin. A key aspect is the wallet passphrase, used for encryption. Let's explore its nuances, role, encryption process, and limitations.
